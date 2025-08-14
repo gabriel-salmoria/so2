@@ -44,5 +44,6 @@
 kernel/
 busybox/
 target/
+logs/
 Image
 *.cpio

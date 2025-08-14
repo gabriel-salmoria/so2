@@ -60,6 +60,9 @@ create_busybox_config(){
 mount -t proc proc /proc
 echo "Booting minimal RT Linux..."
 
+ip link set eth0 up
+echo "ip interface is up..."
+
 # Run main normally
 /src/main
 
@@ -67,7 +70,6 @@ echo "Booting minimal RT Linux..."
 echo "Main terminated. Dropping to shell..."
 exec /bin/sh
 EOF
-
 
     # make it executable
     chmod +x init

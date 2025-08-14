@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-source scripts/create_linux_image.sh
-source scripts/create_busybox_config.sh
+source scripts/create_linux_image
+source scripts/create_busybox_config
 
 setup(){
     # make sure this is called from the root dir

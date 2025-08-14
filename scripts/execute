@@ -1,10 +1,12 @@
 #!/bin/bash
 set -e
 
-source scripts/create_initramfs.sh
-source scripts/boot_machine.sh
+source scripts/create_initramfs
+source scripts/boot_machine
 
 execute(){
+    local n=$1
+
     # make sure this is called from the root dir
     root_marker="scripts/"
     if [[ ! -d "$root_marker" ]]; then
@@ -16,10 +18,11 @@ execute(){
     sleep 1
     create_initramfs
 
-    echo "Booting machine..."
-    sleep 1
-    boot_single_machine
-
+    if [[ -n "$n" && "$n" -gt 1 ]]; then
+        boot_multiple_machines "$n"
+    else
+        boot_single_machine
+    fi
 }
 
-execute
+execute "$@"

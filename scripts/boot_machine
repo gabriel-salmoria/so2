@@ -1,0 +1,58 @@
+#!/bin/bash
+set -e
+
+boot_single_machine(){
+
+    # actually run the qemu machine
+    echo "Starting qemu with ONE machine..."
+    sleep 1
+    qemu-system-riscv64 \
+        -machine virt \
+        -nographic \
+        -kernel Image \
+        -initrd initramfs.cpio \
+        -append "rdinit=/init" \
+        -netdev socket,id=vlan0,mcast=230.0.0.1:1234 \
+        -device virtio-net,id=eth0,netdev=vlan0,mac=52:54:00:12:34:00
+
+}
+
+boot_multiple_machines(){
+    local n=$1
+    mkdir -p "$PWD/logs"
+
+    local kernel="$PWD/Image"
+    local initrd="$PWD/initramfs.cpio"
+
+    echo "Cleaning logs from previous output..."
+    sleep 1
+    rm -f logs/*
+
+    echo "Starting $n QEMU machines (in background)..."
+    sleep 1
+
+    # Start all VMs in background, including what will become foreground
+    for i in $(seq 0 $((n-1))); do
+        mac=$(printf "52:54:00:12:34:%02x" $i)
+        netdev="vlan$i"
+        ethdev="eth$i"
+        logfile="$PWD/logs/shell_$i.log"
+
+        qemu-system-riscv64 \
+            -machine virt \
+            -nographic \
+            -kernel "$kernel" \
+            -initrd "$initrd" \
+            -append "rdinit=/init" \
+            -netdev socket,id=$netdev,mcast=230.0.0.1:1234 \
+            -device virtio-net,id=$ethdev,netdev=$netdev,mac=$mac \
+            -serial file:"$logfile" &
+        pid=$!
+        echo "Started VM $i in background (PID: $pid, log: $logfile)"
+        sleep 0.2
+    done
+
+    echo "All VMs started. Pick a VM to view in foreground by tailing its log."
+    echo "Example: tail -f logs/shell_0.log"
+    wait
+}
