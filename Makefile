@@ -1,9 +1,9 @@
 # Makefile for SO2 Project
 
 # Define common variables
-CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -Iinclude -MMD -MP
-LDFLAGS =
+CXX = riscv64-linux-gnu-g++
+CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -Iinclude -MMD -MP -static
+LDFLAGS = -static
 TARGET_DIR = target
 BIN_DIR = bin
 PROJECT_NAME = so2_project
@@ -13,43 +13,46 @@ SRCDIR = src
 INCDIR = include
 
 # Find all .cpp files in the source directory
-SOURCES = $(shell find $(SRCDIR) -name "*.cpp")
+SOURCES = $(shell find $(SRCDIR) -type f -name "*.cpp")
 
 # Define object files directory and names
-# Object files will be placed in $(TARGET_DIR)
 OBJECTS = $(patsubst $(SRCDIR)/%.cpp,$(TARGET_DIR)/%.o,$(SOURCES))
 
 # Define dependency files directory and names
-# Dependency files will be placed in $(TARGET_DIR)
 DEPS = $(patsubst $(SRCDIR)/%.cpp,$(TARGET_DIR)/%.d,$(SOURCES))
 
 # Define the executable path
 EXECUTABLE = $(BIN_DIR)/$(PROJECT_NAME)
 
-.PHONY: all clean debug
+.PHONY: all clean debug hello
 
 all: directories $(EXECUTABLE)
 
 debug: CXXFLAGS += -g -DDEBUG
 debug: all
 
-directories:
-	@mkdir -p $(TARGET_DIR)
-	@mkdir -p $(BIN_DIR)
+hello: directories $(TARGET_DIR)/main
 
-# Rule to build the executable
+directories:
+	@mkdir -p $(TARGET_DIR) $(BIN_DIR)
+
+# Rule to build the general executable statically
 $(EXECUTABLE): $(OBJECTS)
-	@echo "Linking $@"
+	@echo "Linking $@ statically"
 	$(CXX) $(OBJECTS) -o $@ $(LDFLAGS)
 
+# Rule to build the 'hello' target statically
+$(TARGET_DIR)/main: $(TARGET_DIR)/hello/hello_world.o
+	@echo "Linking hello executable statically: $@"
+	$(CXX) $< -o $@ $(LDFLAGS)
+
 # Rule to compile .cpp files into .o files
-# The -MMD -MP flags automatically generate dependency (.d) files
-$(TARGET_DIR)/%.o: $(SRCDIR)/%.cpp $(TARGET_DIR)/%.d
+$(TARGET_DIR)/%.o: $(SRCDIR)/%.cpp
 	@echo "Compiling $<"
+	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # Include dependency files
-# This ensures that if a header file changes, affected .cpp files are recompiled
 -include $(DEPS)
 
 clean:

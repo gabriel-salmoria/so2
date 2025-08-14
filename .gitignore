@@ -39,3 +39,10 @@
 
 # debug information files
 *.dwo
+
+# actual stuff from the project
+kernel/
+busybox/
+target/
+Image
+*.cpio
