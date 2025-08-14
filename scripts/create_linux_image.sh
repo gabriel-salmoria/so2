@@ -3,6 +3,14 @@ set -e
 
 create_linux_image(){
 
+    # check required commands
+    for cmd in riscv64-linux-gnu-gcc bc; do
+        if ! command -v $cmd &> /dev/null; then
+            echo "Error: $cmd is not installed or not in PATH."
+            return 1
+        fi
+    done
+
     # get the image of linux (zipped)
     curl -LO https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.15.5.tar.xz
 
