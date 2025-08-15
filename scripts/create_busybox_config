@@ -50,26 +50,12 @@ create_busybox_config(){
 
     cd _install
 
+    # this is a useful proc directory that shows info from processes and such, cool to have but
+    # not absolutely necessary
     mkdir -p proc
+
+    # src directory, where all executables from make will be.
     mkdir -p src
-
-    # make the actual init file that will run the processes
-    # (this is the thing that the kernel will execute after the boot is done)
-    cat <<'EOF' > init
-#!/bin/sh
-mount -t proc proc /proc
-echo "Booting minimal RT Linux..."
-
-ip link set eth0 up
-echo "ip interface is up..."
-
-# Run main normally
-/src/main
-
-# If main exits, print message and start a shell
-echo "Main terminated. Dropping to shell..."
-exec /bin/sh
-EOF
 
     # make it executable
     chmod +x init

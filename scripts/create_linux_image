@@ -19,9 +19,9 @@ create_linux_image(){
 
     rm -f linux-6.15.5.tar.xz
 
-    # get inside
     mv linux-6.15.5 kernel
 
+    # get inside
     cd kernel
 
     # reads and generates the configuration for riscv

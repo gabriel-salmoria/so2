@@ -17,42 +17,44 @@ boot_single_machine(){
 
 }
 
-boot_multiple_machines(){
-    local n=$1
-    mkdir -p "$PWD/logs"
+boot_multiple_machines() {
 
+    # check if tmux even exists
+    if ! command -v tmux >/dev/null 2>&1; then
+        echo "tmux is not installed."
+        return 1
+    fi
+
+    # check if tmux is running
+    if ! tmux info &>/dev/null; then
+        echo "Error: tmux is not running. Start it first."
+        return 1
+    fi
+
+    echo "Starting $n QEMU machines in tmux..."
+
+    local n=$1
     local kernel="$PWD/Image"
     local initrd="$PWD/initramfs.cpio"
 
-    echo "Cleaning logs from previous output..."
-    sleep 1
-    rm -f logs/*
-
-    echo "Starting $n QEMU machines (in background)..."
-    sleep 1
-
-    # Start all VMs in background, including what will become foreground
     for i in $(seq 0 $((n-1))); do
-        mac=$(printf "52:54:00:12:34:%02x" $i)
+        mac=$(printf "52:54:00:12:34:%02x" "$i")
         netdev="vlan$i"
         ethdev="eth$i"
-        logfile="$PWD/logs/shell_$i.log"
 
-        qemu-system-riscv64 \
+        cmd="qemu-system-riscv64 \
             -machine virt \
             -nographic \
-            -kernel "$kernel" \
-            -initrd "$initrd" \
-            -append "rdinit=/init" \
+            -kernel \"$kernel\" \
+            -initrd \"$initrd\" \
+            -append \"rdinit=/init\" \
             -netdev socket,id=$netdev,mcast=230.0.0.1:1234 \
-            -device virtio-net,id=$ethdev,netdev=$netdev,mac=$mac \
-            -serial file:"$logfile" &
-        pid=$!
-        echo "Started VM $i in background (PID: $pid, log: $logfile)"
-        sleep 0.2
+            -device virtio-net,id=$ethdev,netdev=$netdev,mac=$mac"
+
+        tmux new-window -n "vm-$i" bash -c "$cmd"
+        sleep 0.1
     done
 
-    echo "All VMs started. Pick a VM to view in foreground by tailing its log."
-    echo "Example: tail -f logs/shell_0.log"
-    wait
+    echo "All VMs started in tmux windows (vm-0, vm-1, ...)."
+    echo "Switch with: Ctrl+b n / Ctrl+b p or tmux select-window -t vm-<i>"
 }

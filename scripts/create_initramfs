@@ -11,6 +11,10 @@ create_initramfs() {
     rm -rf busybox/_install/src/*
     cp -r target/* busybox/_install/src/
 
+
+    echo "Updating init file"
+    cp scripts/init busybox/_install/
+
     echo "Packaging everything into initramfs.cpio..."
     cd busybox/_install
     find . | cpio -o -H newc > ../../initramfs.cpio

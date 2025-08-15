@@ -1,0 +1,22 @@
+#!/bin/sh
+
+# ============================================
+# THIS WILL BE RAN INSIDE THE VIRTUAL MACHINES
+#           BE CAREFUL IF CHANGING.
+# ============================================
+
+# mounting proc so that we get the (possibly) useful stuff
+mount -t proc proc /proc
+echo "Booting minimal RT Linux ..."
+
+# make the networking interface be available
+ip link set eth0 up
+echo "ip interface is up..."
+
+# Run main normally (this will be changed to all the processes)
+# can be changed to a script that runs everything, idk.
+/src/main
+
+# If main exits, print message and start a shell
+echo "Main terminated. Dropping to shell..."
+exec /bin/sh
