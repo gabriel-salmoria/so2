@@ -1,0 +1,53 @@
+=== TMUX & QEMU Cheat Sheet ===
+
+# OBS: Ctrl+{key1} {space} {key2} means press ctrl+key1,
+# leave it, then press key2 (i got it wrong first).
+
+
+# QEMU
+
+Ctrl+a c   # switch to QEMU monitor
+Ctrl+a x   # quit QEMU
+help       # in monitor, shows all commands
+quit       # in monitor, quits application
+
+
+# OUTSIDE TMUX
+
+# 1. Start a new tmux session (named 'vms')
+tmux new -s vms
+
+# 2. Start a new tmux session (unnamed)
+tmux
+
+# 3. Detach from the current session (leave VMs running)
+Ctrl+b d
+
+# 4. List all tmux sessions
+tmux ls
+
+# 5. Attach to a session
+tmux attach -t <session_name_or_id>
+
+# 6. Kill a session and all windows/panes inside it
+tmux kill-session -t <session_name_or_id>
+
+# INSIDE TMUX
+
+# 7. Create a new window
+Ctrl+b c
+
+# 8. Switch windows
+Ctrl+b n   # next window
+Ctrl+b p   # previous window
+tmux select-window -t <window_name_or_number>
+
+# 9. Split current window into panes
+Ctrl+b "   # horizontal split
+Ctrl+b %   # vertical split
+
+# 10. Navigate between panes
+Ctrl+b arrow_key   # move to the pane in the direction of the arrow
+
+# 11. Resize panes
+Ctrl+b :resize-pane -L 10   # example: resize current pane left by 10 cells
