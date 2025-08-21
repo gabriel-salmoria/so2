@@ -14,6 +14,8 @@ execute(){
         return 1
     fi
 
+    chmod +x scripts/init
+
     echo "Creating initramfs.."
     sleep 1
     create_initramfs
