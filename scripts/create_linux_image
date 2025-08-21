@@ -11,15 +11,19 @@ create_linux_image(){
         fi
     done
 
-    # get the image of linux (zipped)
-    curl -LO https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.15.5.tar.xz
+    if [ ! -d "kernel" ]; then
+        # get the image of linux (zipped)
+        curl -LO https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.15.5.tar.xz
 
-    # unzip the mf
-    tar -xvf linux-6.15.5.tar.xz
+        # unzip the mf
+        tar -xvf linux-6.15.5.tar.xz
 
-    rm -f linux-6.15.5.tar.xz
+        # remove the tar
+        rm -f linux-6.15.5.tar.xz
 
-    mv linux-6.15.5 kernel
+        # rename him
+        mv linux-6.15.5 kernel
+    fi
 
     # get inside
     cd kernel

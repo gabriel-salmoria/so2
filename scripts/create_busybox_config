@@ -3,8 +3,13 @@ set -e
 
 create_busybox_config(){
 
-    # get busybox
-    git clone https://github.com/mirror/busybox.git
+
+    # get busybox if we don't already have it, otherwise, clean the files
+    if [ ! -d "busybox" ]; then
+        git clone https://github.com/mirror/busybox.git
+    else
+        rm -rf busybox/_install/*
+    fi
 
     # lets get in this mf
     cd busybox
@@ -56,9 +61,6 @@ create_busybox_config(){
 
     # src directory, where all executables from make will be.
     mkdir -p src
-
-    # make it executable
-    chmod +x init
 
     cd ..
 
