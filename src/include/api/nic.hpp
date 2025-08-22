@@ -22,7 +22,7 @@ public:
 
 private:
     SocketEngine* _engine;  // A NIC usa uma Engine para o transporte
-    Address _mac_address; // Endereço MAC da própria NIC, lido uma vez
+    Address _mac_address_source; // Endereço MAC da própria NIC, lido uma vez
 };
 
 #endif

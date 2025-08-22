@@ -1,16 +1,16 @@
 #include "nic.hpp"
 
 NIC::NIC(SocketEngine* engine) : _engine(engine) {
-    // Lê o MAC de origem da VM UMA VEZ e armazena
+    // Lê o MAC da VM UMA VEZ e armazena
     FILE *f = fopen("/sys/class/net/eth0/address", "r");
     if (!f) {
         perror("NIC Error: Nao foi possivel capturar o MAC address da origem");
         return;
     }
-    unsigned int mac[6];
-    if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x", &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5]) == 6) {
+    unsigned int mac_source_vm[6];
+    if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x", &mac_source_vm[0], &mac_source_vm[1], &mac_source_vm[2], &mac_source_vm[3], &mac_source_vm[4], &mac_source_vm[5]) == 6) {
         for (int i = 0; i < 6; ++i) {
-            _mac_address.bytes[i] = static_cast<uint8_t>(mac[i]);
+            _mac_address_source.bytes[i] = static_cast<uint8_t>(mac_source_vm[i]);
         }
     } else {
         perror("NIC Error: Erro ao ler MAC address");
@@ -22,10 +22,11 @@ NIC::NIC(SocketEngine* engine) : _engine(engine) {
 NIC::~NIC() {}
 
 int NIC::send(Address dest, Protocol prot, const void* data, unsigned int size) {
-    Ethernet::Frame frame;
+    
+	Ethernet::Frame frame;
 
     frame.mac_destination = dest;
-    frame.mac_source = _mac_address; // Usa o MAC armazenado
+    frame.mac_source = _mac_address_source; // Usa o MAC armazenado
     frame.protocol = htons(prot);   // CONVERTE para a ordem da rede
 
     if (size > sizeof(frame.payload)) {
