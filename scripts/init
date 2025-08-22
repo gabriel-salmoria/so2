@@ -13,9 +13,15 @@ echo "Booting minimal RT Linux ..."
 ip link set eth0 up
 echo "ip interface is up..."
 
-# Run main normally (this will be changed to all the processes)
-# can be changed to a script that runs everything, idk.
-/src/main
+# Directory where component binaries are stored inside the VM
+COMPONENTS_DIR=/src/components
+
+echo "Starting all components..."
+for bin in $(find "$COMPONENTS_DIR" -type f -name "main"); do
+    echo "Launching $bin ..."
+    "$bin" &
+done
+
 
 # If main exits, print message and start a shell
 echo "Main terminated. Dropping to shell..."
