@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-source scripts/create_initramfs
-source scripts/boot_machine
+source scripts/execute_machines/create_initramfs
+source scripts/execute_machines/boot_machine
 
 execute(){
     local n=$1

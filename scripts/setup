@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-source scripts/create_linux_image
-source scripts/create_busybox_config
+source scripts/setup_environment/create_linux_image
+source scripts/setup_environment/create_busybox_config
 
 setup(){
     # make sure this is called from the root dir
@@ -12,7 +12,8 @@ setup(){
         return 1
     fi
 
-    echo "Select what to install:" echo "1) Kernel + BusyBox"
+    echo "Select what to install:"
+    echo "1) Kernel + BusyBox"
     echo "2) Kernel only"
     echo "3) BusyBox only"
     read -rp "Choice [1-3]: " choice
