@@ -18,7 +18,19 @@ Ethernet::Protocol>, private Engine
     NIC();
     public:
     ~NIC();
-    int send(Address dst, Protocol_Number prot, const void * data, unsigned int size);
+    int send(Address dst, Protocol_Number prot, const void * data, unsigned int size) {
+
+        // montar um frame 
+        Frame frame_ethernet;
+        uint8_t mac_destination[6] = {0xFF,0xFF, 0xFF, 0xFF,0xFF,0xFF};
+
+        for(int i = 0; i <6; i++) {
+            frame_ethernet.mac_destination.bytes[i] = mec_destination[i];
+        }
+        // chamar send de engine
+        int byte_sent = this->Engine::send(data, size);
+    }
+    ;
     int receive(Address * src, Protocol_Number * prot, void * data, unsigned int size);
     Buffer * alloc(Address dst, Protocol_Number prot, unsigned int size);
     int send(Buffer * buf);
