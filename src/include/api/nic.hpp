@@ -1,66 +1,35 @@
 
-
-// Communication Protocol
-template <typename NIC>
-class Protocol: private typename NIC::Observer
+// Network
+class Ethernet; // all necessary definitions and formats
+template <typename Engine>
+class NIC: public Ethernet, public Conditional_Data_Observed<Buffer<Ethernet::Frame>,
+Ethernet::Protocol>, private Engine
 {
     public:
-    static const typename NIC::Protocol_Number PROTO =
-    Traits<Protocol>::ETHERNET_PROTOCOL_NUMBER;
-    typedef typename NIC::Buffer Buffer;
-    typedef typename NIC::Address Physical_Address;
-    typedef XXX Port;
-    typedef Conditional_Data_Observer<Buffer<Ethernet::Frame>, Port> Observer;
-    typedef Conditionally_Data_Observed<Buffer<Ethernet::Frame>, Port> Observed;
-    class Address
-    {
-        public:
-        enum Null;
-        public:
-        Address();
-        Address(const Null & null);
-        Address(Physical_Address paddr, Port port);
-        operator bool() const { return (_paddr || _port); }
-        bool operator==(Address a) { return (_paddr == a._paddr) && (_port == a._port); }
-        private:
-        Physical_Address _paddr;
-        Port _port;
-    };
-    class Header;
-    static const unsigned int MTU = NIC::MTU - sizeof(Header);
-    typedef unsigned char Data[MTU];
-    class Packet: public Header
-    {
-        public:
-        Packet();
-        Header * header();
-        template<typename T>
-        T * data() { return reinterpret_cast<T *>(&_data); }
-        private:
-        Data _data;
-    } __attribute__((packed));
+    static const unsigned int BUFFER_SIZE =
+    Traits<NIC>::SEND_BUFFERS * sizeof(Buffer<Ethernet::Frame>) +
+    Traits<NIC>::RECEIVE_BUFFERS * sizeof(Buffer<Ethernet::Frame>);
+    typedef Ethernet::Address Address;
+    typedef Ethernet::Protocol Protocol_Number;
+    typedef Buffer<Ethernet::Frame> Buffer;
+    typedef Conditional_Data_Observer<Buffer<Ethernet::Frame>, Ethernet::Protocol> Observer;
+    typedef Conditionally_Data_Observed<Buffer<Ethernet::Frame>, Ethernet::Protocol> Observed;
     protected:
-    Protocol(NIC * nic): _nic(nic) { _nic->attach(this, PROTO); }
+    NIC();
     public:
-    ~Protocol() { _nic->detach(this, PROTO); }
-    static int send(Address from, Address to, const void * data, unsigned int size);
-    // Buffer * buf = NIC::alloc(to.paddr, PROTO, sizeof(Header) + size)
-    // NIC::send(buf)
-    static int receive(Buffer * buf, Address from, void * data, unsigned int size);
-    // unsigned int s = NIC::receive(buf, &from.paddr, &to.paddr, data, size)
-    // NIC::free(buf)
-    // return s;
-    static void attach(Observer * obs, Address address);
-    static void detach(Observer * obs, Address address);
-
-
+    ~NIC();
+    int send(Address dst, Protocol_Number prot, const void * data, unsigned int size);
+    int receive(Address * src, Protocol_Number * prot, void * data, unsigned int size);
+    Buffer * alloc(Address dst, Protocol_Number prot, unsigned int size);
+    int send(Buffer * buf);
+    void free(Buffer * buf);
+    int receive(Buffer * buf, Address * src, Address * dst, void * data, unsigned int size);
+    const Address & address();
+    void address(Address address);
+    const Statistics & statistics();
+    void attach(Observer * obs, Protocol_Number prot); // possibly inherited
+    void detach(Observer * obs, Protocol_Number prot); // possibly inherited
     private:
-    void update(typename NIC::Observed * obs, NIC::Protocol_Number prot, Buffer * buf) {
-        if(!_observed.notify(buf)) // to call receive(...);
-        _nic->free(buf);
-    }
-    private:
-    NIC * _nic;
-    // Channel protocols are usually singletons
-    static Observed _observed;
+    Statistics _statistics;
+    Buffer _buffer[BUFFER_SIZE];
 };
