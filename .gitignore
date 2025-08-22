@@ -47,3 +47,5 @@ target/
 logs/
 Image
 *.cpio
+
+anotacoes_victoria.txt
