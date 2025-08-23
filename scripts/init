@@ -5,24 +5,67 @@
 #           BE CAREFUL IF CHANGING.
 # ============================================
 
+echo "[BOOT] Booting minimal RT Linux ..."
+
+
+# ========================================
+#      mounting the necessary dirs
+# ========================================
+
+# make the dirs so that we can get intel
+mkdir -p /proc /sys /dev
+
 # mounting proc so that we get the (possibly) useful stuff
 mount -t proc proc /proc
-echo "Booting minimal RT Linux ..."
+
+# mount the sys so that we can get the mac address
+mount -t sysfs sysfs /sys
+
+# terminal stuff
+mount -t devtmpfs devtmpfs /dev
+[ -e /dev/null ] || mknod /dev/null c 1 3
+
+
+# ========================================
+#           ethernet setup
+# ========================================
 
 # make the networking interface be available
 ip link set eth0 up
-echo "ip interface is up..."
+echo "[BOOT] ip interface is up"
+
+
+# ========================================
+#           running components
+# ========================================
+
 
 # Directory where component binaries are stored inside the VM
 COMPONENTS_DIR=/src/components
+SIMULATION_TIME=20
 
-echo "Starting all components..."
-for bin in $(find "$COMPONENTS_DIR" -type f -name "main"); do
+for bin in $(find "$COMPONENTS_DIR" -type f -executable -name "main"); do
     echo "Launching $bin ..."
     "$bin" &
+    pids="$pids $!"   # collect PID
 done
 
+# let them run for SIMULATION_TIME
+echo "Components running for $SIMULATION_TIME seconds..."
+sleep "$SIMULATION_TIME"
+
+# stop them
+echo "Stopping components..."
+kill $pids 2>/dev/null
+
+# wait for clean exit
+wait
+
+
+# ========================================
+#           getting a shell
+# ========================================
 
 # If main exits, print message and start a shell
-echo "Main terminated. Dropping to shell..."
-exec /bin/sh
+echo "Processes terminated, jumping to bash"
+exec setsid sh -c 'exec sh </dev/ttyS0 >/dev/ttyS0 2>&1'

@@ -31,7 +31,7 @@ void receiver_thread_func(NIC* nic) {
     // Prepare variables to hold information about the incoming packet
     Ethernet::Address source_addr;
     Ethernet::Protocol proto;
-    
+
     // Use a buffer to store the raw data of the received packet.
     // The size should be large enough for a standard Ethernet frame payload.
     std::vector<unsigned char> receive_buffer(1518);
