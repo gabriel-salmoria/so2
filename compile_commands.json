@@ -1,0 +1,70 @@
+[
+  {
+    "arguments": [
+      "/usr/bin/riscv64-linux-gnu-g++",
+      "-std=c++17",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Iproject/include",
+      "-c",
+      "-o",
+      "target/src/api/ethernet.o",
+      "project/src/api/ethernet.cpp"
+    ],
+    "directory": "/home/gabs/Documents/so2",
+    "file": "/home/gabs/Documents/so2/project/src/api/ethernet.cpp",
+    "output": "/home/gabs/Documents/so2/target/src/api/ethernet.o"
+  },
+  {
+    "arguments": [
+      "/usr/bin/riscv64-linux-gnu-g++",
+      "-std=c++17",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Iproject/include",
+      "-c",
+      "-o",
+      "target/src/api/nic.o",
+      "project/src/api/nic.cpp"
+    ],
+    "directory": "/home/gabs/Documents/so2",
+    "file": "/home/gabs/Documents/so2/project/src/api/nic.cpp",
+    "output": "/home/gabs/Documents/so2/target/src/api/nic.o"
+  },
+  {
+    "arguments": [
+      "/usr/bin/riscv64-linux-gnu-g++",
+      "-std=c++17",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Iproject/include",
+      "-c",
+      "-o",
+      "target/src/api/socket_engine.o",
+      "project/src/api/socket_engine.cpp"
+    ],
+    "directory": "/home/gabs/Documents/so2",
+    "file": "/home/gabs/Documents/so2/project/src/api/socket_engine.cpp",
+    "output": "/home/gabs/Documents/so2/target/src/api/socket_engine.o"
+  },
+  {
+    "arguments": [
+      "/usr/bin/riscv64-linux-gnu-g++",
+      "-std=c++17",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Iproject/include",
+      "-c",
+      "-o",
+      "target/src/components/ecu/main.o",
+      "project/src/components/ecu/main.cpp"
+    ],
+    "directory": "/home/gabs/Documents/so2",
+    "file": "/home/gabs/Documents/so2/project/src/components/ecu/main.cpp",
+    "output": "/home/gabs/Documents/so2/target/src/components/ecu/main.o"
+  }
+]

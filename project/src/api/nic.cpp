@@ -1,4 +1,4 @@
-#include "nic.hpp"
+#include "api/nic.hpp"
 
 NIC::NIC(SocketEngine* engine) : _engine(engine) {
     // Lê o MAC da VM UMA VEZ e armazena
@@ -22,7 +22,7 @@ NIC::NIC(SocketEngine* engine) : _engine(engine) {
 NIC::~NIC() {}
 
 int NIC::send(Address dest, Protocol prot, const void* data, unsigned int size) {
-    
+
 	Ethernet::Frame frame;
 
     frame.mac_destination = dest;

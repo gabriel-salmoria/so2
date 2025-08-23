@@ -1,4 +1,4 @@
-#include "socket_engine.hpp"
+#include "api/socket_engine.hpp"
 
 // Including each specific part of library to minimize static code size
 #include <iostream>            // For printing error messages
@@ -6,7 +6,7 @@
 #include <unistd.h>
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
-#include <net/if.h> 
+#include <net/if.h>
 #include <arpa/inet.h>
 #include <string.h>
 
@@ -67,7 +67,7 @@ int SocketEngine::send(const void* data, unsigned int size) {
     memcpy(&dest_address.sll_addr, data, ETH_ALEN);
 
     // Finally, with the structure ready, we send the packet with syscall
-    int bytes_sent = sendto(_socket_fd, data, size, 0, 
+    int bytes_sent = sendto(_socket_fd, data, size, 0,
                             (struct sockaddr*)&dest_address, sizeof(dest_address));
 
     if (bytes_sent < 0) {
@@ -85,7 +85,7 @@ int SocketEngine::receive(void* data, unsigned int size) {
     // Prepare a variable to get the package sender's address
     struct sockaddr saddr;
     int saddr_len = sizeof (saddr);
-    
+
     //Receive a network packet and copy it to buffer informed in method call (blocking operation)
     int bytes_read;
     bytes_read = recvfrom(_socket_fd, data, size, 0, &saddr, (socklen_t *)&saddr_len);

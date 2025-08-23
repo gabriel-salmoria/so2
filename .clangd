@@ -1,0 +1,5 @@
+CompileFlags:
+  Add: [--target=riscv64-linux-gnu]
+
+Diagnostics:
+  Suppress: [type_unsupported]

@@ -1,3 +1,6 @@
+.vscode/
+.cache/
+
 # Prerequisites
 *.d
 
@@ -44,6 +47,8 @@
 kernel/
 busybox/
 target/
+bin/
+
 logs/
 Image
 *.cpio
