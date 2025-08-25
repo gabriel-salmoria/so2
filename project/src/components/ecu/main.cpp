@@ -22,7 +22,7 @@
 // --- API Headers ---
 #include "api/ethernet.hpp" // Should contain the definition for NIC template and Ethernet::Address
 #include "api/nic.hpp"      // Your concrete NIC implementation (e.g., using RawSocketEngine)
-#include "api/socket_engine.hpp"
+#include "api/engine.hpp"
 
 // Function for the receiver thread lopp
 void receiver_thread_func(NIC* nic) {
@@ -63,7 +63,7 @@ int main() {
 
     try {
         // Initialize the Network Interface
-        SocketEngine eng;
+        Engine eng;
         NIC nic(&eng);
         // std::cout << "[Main] NIC initialized. My MAC address is: " << nic::Address << std::endl;
 

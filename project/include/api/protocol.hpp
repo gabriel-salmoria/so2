@@ -1,66 +1,100 @@
+#include "ethernet.hpp"
+
+#ifndef PROTOCOL_H
+#define PROTOCOL_H
+
+// Forward declarations for dependencies
+template<typename T> class Traits;
+template<typename T, typename P> class Conditional_Data_Observer;
+template<typename T, typename P> class Conditionally_Data_Observed;
 
 
 // Communication Protocol
 template <typename NIC>
-class Protocol: private typename NIC::Observer
+class Protocol : private NIC::Observer
 {
-    public:
+public:
     static const typename NIC::Protocol_Number PROTO =
-    Traits<Protocol>::ETHERNET_PROTOCOL_NUMBER;
+        Traits<Protocol<NIC>>::ETHERNET_PROTOCOL_NUMBER;
+
     typedef typename NIC::Buffer Buffer;
     typedef typename NIC::Address Physical_Address;
-    typedef XXX Port;
-    typedef Conditional_Data_Observer<Buffer<Ethernet::Frame>, Port> Observer;
-    typedef Conditionally_Data_Observed<Buffer<Ethernet::Frame>, Port> Observed;
+
+    // FIXME: define Port according to your NIC or upper layer
+    typedef unsigned short Port;
+
+    typedef Conditional_Data_Observer<Buffer, Port> Observer;
+    typedef Conditionally_Data_Observed<Buffer, Port> Observed;
+
     class Address
     {
-        public:
-        enum Null;
-        public:
+    public:
+        struct Null {}; // tag type instead of "enum Null"
+
         Address();
-        Address(const Null & null);
+        Address(const Null &);
         Address(Physical_Address paddr, Port port);
-        operator bool() const { return (_paddr || _port); }
-        bool operator==(Address a) { return (_paddr == a._paddr) && (_port == a._port); }
-        private:
+
+        operator bool() const {
+            return (_paddr || _port);
+        }
+
+        bool operator==(Address a) {
+            return (_paddr == a._paddr) && (_port == a._port);
+        }
+
+    private:
         Physical_Address _paddr;
         Port _port;
     };
-    class Header;
+
+    class Header; // forward-declared
+
     static const unsigned int MTU = NIC::MTU - sizeof(Header);
     typedef unsigned char Data[MTU];
-    class Packet: public Header
+
+    class Packet : public Header
     {
-        public:
+    public:
         Packet();
         Header * header();
         template<typename T>
         T * data() { return reinterpret_cast<T *>(&_data); }
-        private:
+
+    private:
         Data _data;
     } __attribute__((packed));
-    protected:
-    Protocol(NIC * nic): _nic(nic) { _nic->attach(this, PROTO); }
-    public:
+
+protected:
+    Protocol(NIC * nic) : _nic(nic) { _nic->attach(this, PROTO); }
+
+public:
     ~Protocol() { _nic->detach(this, PROTO); }
+
     static int send(Address from, Address to, const void * data, unsigned int size);
-    // Buffer * buf = NIC::alloc(to.paddr, PROTO, sizeof(Header) + size)
-    // NIC::send(buf)
     static int receive(Buffer * buf, Address from, void * data, unsigned int size);
-    // unsigned int s = NIC::receive(buf, &from.paddr, &to.paddr, data, size)
-    // NIC::free(buf)
-    // return s;
+
     static void attach(Observer * obs, Address address);
     static void detach(Observer * obs, Address address);
 
+    // Buffer * buf = NIC::alloc(to.paddr, PROTO, sizeof(Header) + size)
+    // NIC::send(buf)
+    // unsigned int s = NIC::receive(buf, &from.paddr, &to.paddr, data, size)
+    // NIC::free(buf)
+    // return s;
 
-    private:
-    void update(typename NIC::Observed * obs, NIC::Protocol_Number prot, Buffer * buf) {
-        if(!_observed.notify(buf)) // to call receive(...);
-        _nic->free(buf);
+private:
+    void update(
+        typename NIC::Observed * obs,
+        typename NIC::Protocol_Number prot,
+        Buffer * buf
+    ) {
+        if(!_observed.notify(buf)) // should call receive(...)
+            _nic->free(buf);
     }
-    private:
+
     NIC * _nic;
-    // Channel protocols are usually singletons
-    static Observed _observed;
+    static Observed _observed; // usually a singleton
 };
+
+#endif // PROTOCOL_H

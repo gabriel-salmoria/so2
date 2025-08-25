@@ -1,14 +1,13 @@
 #ifndef SOCKET_ENGINE_HPP
 #define SOCKET_ENGINE_HPP
 
-#include <string> // For potential use with interface names
 
-class SocketEngine {
+class Engine {
 public:
     // Constructor opens the raw socket
-    SocketEngine();
+    Engine();
     // Destructor closes it
-    ~SocketEngine();
+    ~Engine();
 
     // Method to send a raw Ethernet frame
     int send(const void* data, unsigned int size);

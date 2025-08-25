@@ -1,4 +1,4 @@
-#include "api/socket_engine.hpp"
+#include "api/engine.hpp"
 
 // Including each specific part of library to minimize static code size
 #include <iostream>            // For printing error messages
@@ -8,13 +8,13 @@
 #include <linux/if_packet.h>
 #include <net/if.h>
 #include <arpa/inet.h>
-#include <string.h>
+#include <cstring>
 
 // Max packet size for ethernet is 1518 bytes
 #define MAX_PACKET_SIZE 1518 // [TEMP] Not currently used
 
 // Constructor of the Engine, just instantiates the socket correctly
-SocketEngine::SocketEngine() {
+Engine::Engine() {
 
     // 1. Start the Ethernet socket, raw and without IP
     _socket_fd = socket(AF_PACKET,SOCK_RAW,htons(ETH_P_ALL));
@@ -35,7 +35,7 @@ SocketEngine::SocketEngine() {
 
     // Fill in the required fields, using same configs as when creating socket
     socket_address.sll_family   = AF_PACKET;
-    socket_address.sll_protocol = htons(ETH_P_ALL);
+    socket_address.sll_protocol = htons(0x88B5);
     socket_address.sll_ifindex  = _interface_index;
 
     // 4. Call bind() to lock the socket to the "eth0" interface
@@ -45,7 +45,7 @@ SocketEngine::SocketEngine() {
 }
 
 // Destructor of the Engine, just closes the socket and reports
-SocketEngine::~SocketEngine() {
+Engine::~Engine() {
     if (_socket_fd >= 0) {
         close(_socket_fd);
         fprintf(stdout, "Socket closed successfully.");
@@ -56,7 +56,7 @@ SocketEngine::~SocketEngine() {
 }
 
 // Method responsible for sending an ethernet package to eth0 through a rawsocket
-int SocketEngine::send(const void* data, unsigned int size) {
+int Engine::send(const void* data, unsigned int size) {
     // Prepare the destination address structure
     struct sockaddr_ll dest_address;
     memset(&dest_address, 0, sizeof(dest_address)); // Zero out the structure
@@ -78,7 +78,7 @@ int SocketEngine::send(const void* data, unsigned int size) {
 }
 
 // This is the method responsible for receiving an ethernet packet through a raw socket
-int SocketEngine::receive(void* data, unsigned int size) {
+int Engine::receive(void* data, unsigned int size) {
     // Clear the buffer before receiving new packet data
     memset(data, 0, size); // [TEMP] Not needed, but copied from rawsocket tutorial
 

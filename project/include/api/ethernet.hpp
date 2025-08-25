@@ -15,13 +15,13 @@ public:
     struct Address {
         uint8_t bytes[6];
     };
-    
+
     struct Frame {
         Address mac_destination;
         Address mac_source;
         Protocol protocol;
-        uint8_t payload[1500]; //[TEMP] Futuramente, trocar isso para fazer de forma dinamica, utilizando buffer (forma padrão para redes) 
-    } __attribute__((packed)); // 
+        uint8_t payload[1500]; //[TEMP] Futuramente, trocar isso para fazer de forma dinamica, utilizando buffer (forma padrão para redes)
+    } __attribute__((packed)); //
 
     // Apenas a DECLARAÇÃO da constante estática
     static const Address BROADCAST;

@@ -1,63 +1,125 @@
+#ifndef CONCURRENT_OBSERVER_H
+#define CONCURRENT_OBSERVER_H
 
-// Fundamentals for Observer X Observed
+#include <set>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+
+
+// Forward declarations (kept for your architecture)
 template <typename T, typename Condition = void>
 class Conditional_Data_Observer;
+
 template <typename T, typename Condition = void>
 class Conditionally_Data_Observed;
-// Conditional Observer x Conditionally Observed with Data decoupled by a Semaphore
+
+
+
+// forward declaration so that we can friend the class
 template<typename D, typename C = void>
 class Concurrent_Observer;
-template<typename D, typename C = void>
-class Concurrent_Observed
-{
-    friend class Concurrent_Observer<D, C>;
-    public:
-    typedef D Observed_Data;
-    typedef C Observing_Condition;
-    typedef Ordered_List<Concurrent_Observer<D, C>, C> Observers;
-    public:
+
+
+
+// definition for the Observed class
+template<typename Data, typename Condition = void>
+class Concurrent_Observed {
+    friend class Concurrent_Observer<Data, Condition>;
+
+public:
+    typedef Data Observed_Data;
+    typedef Condition Observing_Condition;
+
+    struct Compare {
+        bool operator()(
+            const Concurrent_Observer<Data,Condition>* a,
+            const Concurrent_Observer<Data,Condition>* b
+        ) const {
+            return a->rank() < b->rank();
+        }
+    };
+
+    typedef std::set<Concurrent_Observer<Data, Condition>*, Compare> Observers;
+
+public:
     Concurrent_Observed() {}
     ~Concurrent_Observed() {}
-    void attach(Concurrent_Observer<D, C> * o, C c) {
+
+    void attach(Concurrent_Observer<Data, Condition> * o, Condition c) {
+        o->_rank = c;
         _observers.insert(o);
     }
-    void detach(Concurrent_Observer<D, C> * o, C c) {
-        _observers.remove(o);
+
+    // possibly will remove the condition from this function
+    void detach(Concurrent_Observer<Data, Condition> * o, Condition c) {
+        _observers.erase(o);
     }
-    bool notify(C c, D * d) {
+
+    bool notify(Condition c, Data * d) {
         bool notified = false;
-        for(Observers::Iterator obs = _observers.begin(); obs != _observers.end(); obs++) {
-            if(obs->rank() == c) {
+
+        for (auto obs : _observers) {
+            if (obs->rank() == c) {
                 obs->update(c, d);
                 notified = true;
             }
         }
+
         return notified;
     }
-    private:
+
+private:
     Observers _observers;
 };
-template<typename D, typename C>
-class Concurrent_Observer
-{
-    friend class Concurrent_Observed<D, C>;
-    public:
-    typedef D Observed_Data;
-    typedef C Observing_Condition;
-    public:
-    Concurrent_Observer(): _semaphore(0) {}
+
+
+// actual definition for the observer class
+template<typename Data, typename Condition>
+class Concurrent_Observer {
+    friend class Concurrent_Observed<Data, Condition>;
+
+public:
+    typedef Data Observed_Data;
+    typedef Condition Observing_Condition;
+
+public:
+    Concurrent_Observer() : _count(0) {}
     ~Concurrent_Observer() {}
-    void update(C c, D * d) {
 
+    void update(Condition, Data * d) {
+        {
+            std::lock_guard<std::mutex> lock(_mtx);
+            _data.push(d);
+            ++_count;
+        }
+        _cv.notify_one();
 
-        _data.insert(d);
-        _semaphore.v();
     }
-    D * updated() {
-        _semaphore.p();
-        return _data.remove();
+
+    Data * updated() {
+        std::unique_lock<std::mutex> lock(_mtx);
+        _cv.wait(lock, [&]{ return _count > 0; });
+
+        Data* val = _data.front();
+        _data.pop();
+        --_count;
+
+        return val;
     }
-    private:
-    Semaphore _semaphore;
-    List<D> _data;
+
+    Condition rank() const { return _rank; }
+
+private:
+    // stl equivalent of the definitions of the API, so that
+    // we don't implement every single thing
+    std::queue<Data*> _data;
+    std::mutex _mtx;
+
+    std::condition_variable _cv;
+
+    int _count;
+    Condition _rank;
 };
+
+#endif // CONCURRENT_OBSERVER_H
