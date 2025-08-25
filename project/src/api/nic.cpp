@@ -75,3 +75,8 @@ int NIC::receive(Address &src, Protocol &prot, void *data,
 
   return copy_size;
 }
+
+
+Ethernet::Address const &NIC::address(){
+    return _mac_address_source;
+}

@@ -24,72 +24,85 @@
 #include "api/nic.hpp"      // Your concrete NIC implementation (e.g., using RawSocketEngine)
 #include "api/engine.hpp"
 
-// Function for the receiver thread lopp
+
+// --- Receiver Thread ---
 void receiver_thread_func(NIC* nic) {
     std::cout << "[Receiver] Receiver thread started." << std::endl;
 
-    // Prepare variables to hold information about the incoming packet
     Ethernet::Address source_addr;
     Ethernet::Protocol proto;
-
-    // Use a buffer to store the raw data of the received packet.
-    // The size should be large enough for a standard Ethernet frame payload.
     std::vector<unsigned char> receive_buffer(1518);
 
+    // Obtemos o MAC da própria NIC como string para comparar
+    std::string my_mac;
+    for (int i = 0; i < 6; i++) {
+        char buf[3];
+        sprintf(buf, "%02x", nic->address().bytes[i]);
+        my_mac += buf;
+        if (i != 5) my_mac += ":";
+    }
+
     while (true) {
-        // This is a blocking call. The thread will sleep here until a packet arrives.
         int bytes_received = nic->receive(source_addr, proto, receive_buffer.data(), receive_buffer.size());
 
         if (bytes_received > 0) {
-            // For this test, we assume the data is a single integer.
-            // We must check the size to avoid reading out of bounds.
-            if (bytes_received >= sizeof(int)) {
-                int received_value;
-                memcpy(&received_value, receive_buffer.data(), sizeof(int));
+            if (bytes_received >= sizeof(int) + 6) { // 6 bytes para MAC
+                // Primeiro 6 bytes do payload = MAC do sender
+                std::string sender_mac;
+                for (int i = 0; i < 6; i++) {
+                    char buf[3];
+                    sprintf(buf, "%02x", receive_buffer[i]);
+                    sender_mac += buf;
+                    if (i != 5) sender_mac += ":";
+                }
 
-                // Print the details of the received packet
+                // Ignora pacotes enviados por mim
+                if (sender_mac == my_mac)
+                    continue;
+
+                int received_value;
+                memcpy(&received_value, receive_buffer.data() + 6, sizeof(int));
+
                 std::cout << "[Receiver] <<< Received " << bytes_received << " bytes"
-                          // << " from " << source_addr.to_string() // Assumes Address has a to_string() method
                           << " | Protocol: " << std::hex << proto
-                          << " | Data: " << std::dec << received_value << std::endl;
+                          << " | Data: " << std::dec << received_value
+                          << " | From MAC: " << sender_mac
+                          << std::endl;
             }
         }
     }
 }
 
-
+// --- Main ---
 int main() {
     std::cout << "[Main] ECU application starting..." << std::endl;
 
     try {
-        // Initialize the Network Interface
         Engine eng;
         NIC nic(&eng);
-        // std::cout << "[Main] NIC initialized. My MAC address is: " << nic::Address << std::endl;
 
-        // Start the Receiver Thread (send it nic address for it to use)
         std::thread receiver(receiver_thread_func, &nic);
 
-        // Prepare for generating random data and sleep times.
         std::random_device rd;
         std::mt19937 gen(rd());
-        std::uniform_int_distribution<> value_dist(40, 70); // Random speed: 40-70 m/s
-        std::uniform_int_distribution<> sleep_dist(2000, 5000); // Random sleep: 2.0-5.0 seconds
+        std::uniform_int_distribution<> value_dist(40, 70);       // Random speed
+        std::uniform_int_distribution<> sleep_dist(2000, 5000);   // Random sleep: 2-5s
 
-        // All ECUs will use this same protocol number to communicate and always broadcast.
-        const Ethernet::Protocol ECU_PROTOCOL = 0x88B5; // Example protocol for vehicle comms
+        const Ethernet::Protocol ECU_PROTOCOL = 0x88B5;
 
         std::cout << "[Main] Starting main sender loop..." << std::endl;
 
-        // 4. --- Main Sender Loop ---
         while (true) {
-            // Generate some random data to simulate a sensor reading.
             int vehicle_speed = value_dist(gen);
 
-            // Use the simple NIC::send method to broadcast the data.
-            // The NIC will handle allocating a buffer, creating the Ethernet frame,
-            // and sending it.
-            int bytes_sent = nic.send(Ethernet::BROADCAST, ECU_PROTOCOL, &vehicle_speed, sizeof(vehicle_speed));
+            // Cria buffer com MAC + valor
+            std::vector<unsigned char> send_buffer(6 + sizeof(int));
+            for (int i = 0; i < 6; i++)
+                send_buffer[i] = nic.address().bytes[i];
+
+            memcpy(send_buffer.data() + 6, &vehicle_speed, sizeof(int));
+
+            int bytes_sent = nic.send(Ethernet::BROADCAST, ECU_PROTOCOL, send_buffer.data(), send_buffer.size());
 
             if (bytes_sent > 0) {
                 std::cout << "[Sender] >>> Sent " << bytes_sent << " bytes"
@@ -98,13 +111,9 @@ int main() {
                 std::cerr << "[Sender] Failed to send packet." << std::endl;
             }
 
-            // Sleep for a random duration to simulate a variable rate of sensor readings.
-            int sleep_ms = sleep_dist(gen);
-            std::this_thread::sleep_for(std::chrono::milliseconds(sleep_ms));
+            std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
         }
 
-        // The code will not reach here in this infinite loop, but it's good practice.
-        // In a real application, you'd have a shutdown signal to break the loops.
         receiver.join();
 
     } catch (const std::exception& e) {

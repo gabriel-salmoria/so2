@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+source project.config
+
 boot_single_machine(){
 
     # actually run the qemu machine
@@ -17,23 +19,17 @@ boot_single_machine(){
 
 }
 
+
 boot_multiple_machines() {
-
-    # check if tmux even exists
-    if ! command -v tmux >/dev/null 2>&1; then
-        echo "tmux is not installed."
-        return 1
-    fi
-
-    # check if tmux is running
-    if ! tmux info &>/dev/null; then
-        echo "Error: tmux is not running. Start it first."
-        return 1
-    fi
-
-    echo "Starting $n QEMU machines in tmux..."
-
     local n=$1
+    local sim_time=${SIMULATION_TIME}
+
+    # create logs directory if non-interactive
+    if [ "$INTERACTIVE_MODE" != "1" ]; then
+        mkdir -p logs
+    fi
+
+    pids=()
 
     for i in $(seq 0 $((n-1))); do
         mac=$(printf "52:54:00:12:34:%02x" "$i")
@@ -45,12 +41,45 @@ boot_multiple_machines() {
             -initrd initramfs.cpio \
             -append \"rdinit=/init\" \
             -netdev socket,id=vlan0,mcast=230.0.0.1:1234 \
+            -object filter-dump,id=filter,netdev=vlan0,file=traffic/vm_$i.pcap
             -device virtio-net,id=eht0,netdev=vlan0,mac=$mac"
 
-        tmux new-window -n "vm-$i" bash -c "$cmd"
+        if [ "$INTERACTIVE_MODE" = "1" ]; then
+            # check tmux
+            if ! command -v tmux >/dev/null 2>&1; then
+                echo "tmux is not installed."
+                return 1
+            fi
+            if ! tmux info &>/dev/null; then
+                echo "Error: tmux is not running. Start it first."
+                return 1
+            fi
+            tmux new-window -n "vm-$i" bash -c "$cmd"
+        else
+            $cmd &> "logs/vm_$i.log" &
+            pids+=($!)
+        fi
+
         sleep 0.1
     done
 
-    echo "All VMs started in tmux windows (vm-0, vm-1, ...)."
-    echo "Switch with: Ctrl+b n / Ctrl+b p or tmux select-window -t vm-<i>"
+    if [ "$INTERACTIVE_MODE" = "1" ]; then
+
+        echo "All VMs started in tmux windows (vm-0, vm-1, ...)."
+        echo "Switch with: Ctrl+b n / Ctrl+b p or tmux select-window -t vm-<i>"
+
+    else
+
+        echo "All VMs started in background. Logs are in logs/vm_*.log"
+        echo "Running for $sim_time seconds..."
+        sleep "$sim_time"
+
+        echo "Stopping all VMs..."
+
+        for pid in "${pids[@]}"; do
+            kill "$pid" 2>/dev/null
+        done
+
+        echo "All VMs terminated."
+    fi
 }

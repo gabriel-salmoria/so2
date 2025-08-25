@@ -48,6 +48,7 @@ kernel/
 busybox/
 target/
 bin/
+traffic/
 
 logs/
 Image

@@ -47,16 +47,7 @@ SIMULATION_TIME=20
 for bin in $(find "$COMPONENTS_DIR" -type f -executable -name "main"); do
     echo "Launching $bin ..."
     "$bin" &
-    pids="$pids $!"   # collect PID
 done
-
-# let them run for SIMULATION_TIME
-echo "Components running for $SIMULATION_TIME seconds..."
-sleep "$SIMULATION_TIME"
-
-# stop them
-echo "Stopping components..."
-kill $pids 2>/dev/null
 
 # wait for clean exit
 wait
