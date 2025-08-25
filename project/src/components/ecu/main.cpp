@@ -25,6 +25,7 @@
 #include "api/engine.hpp"
 
 
+
 // --- Receiver Thread ---
 void receiver_thread_func(NIC* nic) {
     std::cout << "[Receiver] Receiver thread started." << std::endl;
@@ -33,7 +34,6 @@ void receiver_thread_func(NIC* nic) {
     Ethernet::Protocol proto;
     std::vector<unsigned char> receive_buffer(1518);
 
-    // Obtemos o MAC da própria NIC como string para comparar
     std::string my_mac;
     for (int i = 0; i < 6; i++) {
         char buf[3];
@@ -45,30 +45,43 @@ void receiver_thread_func(NIC* nic) {
     while (true) {
         int bytes_received = nic->receive(source_addr, proto, receive_buffer.data(), receive_buffer.size());
 
-        if (bytes_received > 0) {
-            if (bytes_received >= sizeof(int) + 6) { // 6 bytes para MAC
-                // Primeiro 6 bytes do payload = MAC do sender
-                std::string sender_mac;
-                for (int i = 0; i < 6; i++) {
-                    char buf[3];
-                    sprintf(buf, "%02x", receive_buffer[i]);
-                    sender_mac += buf;
-                    if (i != 5) sender_mac += ":";
-                }
-
-                // Ignora pacotes enviados por mim
-                if (sender_mac == my_mac)
-                    continue;
-
-                int received_value;
-                memcpy(&received_value, receive_buffer.data() + 6, sizeof(int));
-
-                std::cout << "[Receiver] <<< Received " << bytes_received << " bytes"
-                          << " | Protocol: " << std::hex << proto
-                          << " | Data: " << std::dec << received_value
-                          << " | From MAC: " << sender_mac
-                          << std::endl;
+        if (bytes_received > 0 && bytes_received >= 6 + 1 + sizeof(int)) {
+            std::string sender_mac;
+            for (int i = 0; i < 6; i++) {
+                char buf[3];
+                sprintf(buf, "%02x", receive_buffer[i]);
+                sender_mac += buf;
+                if (i != 5) sender_mac += ":";
             }
+
+            uint8_t new_flag = receive_buffer[6];
+            int received_value;
+            memcpy(&received_value, receive_buffer.data() + 7, sizeof(int));
+
+            // don't log or return self received packets
+            if (sender_mac == my_mac)
+                continue;
+
+            std::cout << "[Receiver] <<< Received " << bytes_received << " bytes"
+                      << " | Protocol: " << std::hex << proto
+                      << " | Data: " << std::dec << received_value
+                      << " | From MAC: " << sender_mac
+                      << " | New: " << (int)new_flag
+                      << std::endl;
+
+
+            // don't retransmit packets that are old.
+            if (new_flag == 0)
+                continue;
+
+            // Send back with new_flag = 0
+            std::vector<unsigned char> reply_buffer(6 + 1 + sizeof(int));
+            for (int i = 0; i < 6; i++)
+                reply_buffer[i] = nic->address().bytes[i];
+            reply_buffer[6] = 0;
+            memcpy(reply_buffer.data() + 7, &received_value, sizeof(int));
+
+            nic->send(Ethernet::BROADCAST, proto, reply_buffer.data(), reply_buffer.size());
         }
     }
 }
@@ -95,24 +108,27 @@ int main() {
         while (true) {
             int vehicle_speed = value_dist(gen);
 
-            // Cria buffer com MAC + valor
-            std::vector<unsigned char> send_buffer(6 + sizeof(int));
+            std::vector<unsigned char> send_buffer(6 + 1 + sizeof(int));
             for (int i = 0; i < 6; i++)
                 send_buffer[i] = nic.address().bytes[i];
 
-            memcpy(send_buffer.data() + 6, &vehicle_speed, sizeof(int));
+            send_buffer[6] = 1; // new packet
+            memcpy(send_buffer.data() + 7, &vehicle_speed, sizeof(int));
 
             int bytes_sent = nic.send(Ethernet::BROADCAST, ECU_PROTOCOL, send_buffer.data(), send_buffer.size());
 
             if (bytes_sent > 0) {
                 std::cout << "[Sender] >>> Sent " << bytes_sent << " bytes"
-                          << " | Data: " << vehicle_speed << std::endl;
+                          << " | Data: " << vehicle_speed
+                          << " | New: 1"
+                          << std::endl;
             } else {
                 std::cerr << "[Sender] Failed to send packet." << std::endl;
             }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
         }
+
 
         receiver.join();
 

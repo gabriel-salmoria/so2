@@ -16,6 +16,9 @@ execute(){
 
     chmod +x scripts/init
 
+    mkdir -p traffic
+    mkdir -p logs
+
     echo "Creating initramfs.."
     sleep 1
     create_initramfs
