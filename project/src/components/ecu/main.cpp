@@ -45,7 +45,7 @@ void receiver_thread_func(NIC* nic) {
     while (true) {
         int bytes_received = nic->receive(source_addr, proto, receive_buffer.data(), receive_buffer.size());
 
-        if (bytes_received > 0 && bytes_received >= 6 + 1 + sizeof(int)) {
+        if (bytes_received > 0 && bytes_received >= (int)(6 + 1 + sizeof(int))) {
             std::string sender_mac;
             for (int i = 0; i < 6; i++) {
                 char buf[3];
@@ -98,7 +98,7 @@ int main() {
 
         std::random_device rd;
         std::mt19937 gen(rd());
-        std::uniform_int_distribution<> value_dist(40, 70);       // Random speed
+        std::uniform_int_distribution<> value_dist(01, 10'000);       // Random speed
         std::uniform_int_distribution<> sleep_dist(2000, 5000);   // Random sleep: 2-5s
 
         const Ethernet::Protocol ECU_PROTOCOL = 0x88B5;

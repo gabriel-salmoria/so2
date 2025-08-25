@@ -70,7 +70,7 @@ int NIC::receive(Address &src, Protocol &prot, void *data,
   if (payload_size < 0)
     payload_size = 0;
 
-  unsigned int copy_size = (payload_size > max_size) ? max_size : payload_size;
+  unsigned int copy_size = (payload_size > (int)max_size) ? max_size : payload_size;
   memcpy(data, frame.payload, copy_size);
 
   return copy_size;

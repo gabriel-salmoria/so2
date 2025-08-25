@@ -14,8 +14,9 @@ def read_pcap(filename):
     packets = []
 
     while offset + 16 <= len(data):
-        ph = struct.unpack(PCAP_PACKET_HEADER_FMT, data[offset : offset + 16])
-        ts_sec, ts_usec, incl_len, orig_len = ph
+        ts_sec, ts_usec, incl_len, orig_len = struct.unpack(
+            PCAP_PACKET_HEADER_FMT, data[offset : offset + 16]
+        )
         packet_data = data[offset + 16 : offset + 16 + incl_len]
         packets.append((ts_sec, ts_usec, packet_data))
         offset += 16 + incl_len
@@ -33,26 +34,53 @@ def parse_ethernet(packet):
     return dst_mac, src_mac, eth_type, payload
 
 
-def is_useful_packet(dst_mac, eth_type):
-    if dst_mac.lower().startswith("33:33"):
-        return False
-    return True
+def parse_payload(payload):
+    # Our custom payload: [6B MAC][1B new_flag][4B int]
+    if len(payload) < 11:
+        return None
+    src_mac = ":".join(f"{b:02x}" for b in payload[0:6])
+    new_flag = payload[6]
+    value = struct.unpack("i", payload[7:11])[0]
+    return src_mac, new_flag, value
 
 
 if __name__ == "__main__":
     filename = "traffic/vm_0.pcap"
     packets = read_pcap(filename)
-    useful_count = 0
+
+    sent_packets = {}  # key: (value), value: timestamp of new_flag=1
+    rtts = []
 
     for i, (ts_sec, ts_usec, pkt) in enumerate(packets):
         eth = parse_ethernet(pkt)
-        if eth:
-            dst, src, eth_type, payload = eth
-            if not is_useful_packet(dst, eth_type):
-                continue
-            timestamp = ts_sec + ts_usec / 1_000_000
-            print(
-                f"[{i}] {timestamp:.6f}s | {src} -> {dst}, type: {hex(eth_type)}, payload bytes: {len(payload)}"
-            )
+        if not eth:
+            continue
+        dst, src, eth_type, payload = eth
+        timestamp = ts_sec + ts_usec / 1_000_000
 
-    print(f"Total pacotes úteis: {useful_count}")
+        parsed = parse_payload(payload)
+        if not parsed:
+            continue
+
+        mac, new_flag, value = parsed
+
+        if new_flag == 1:
+            # Store first-seen new packet
+            sent_packets[value] = timestamp
+        else:
+            # Look for RTT
+            if value in sent_packets:
+                rtt = timestamp - sent_packets[value]
+                rtts.append(rtt)
+                print(
+                    f"[RTT] Value={value}, RTT={rtt*1000:.3f} ms "
+                    f"(orig at {sent_packets[value]:.6f}, reply at {timestamp:.6f})"
+                )
+                # Optionally remove it after match
+                del sent_packets[value]
+
+    if rtts:
+        avg = sum(rtts) / len(rtts)
+        print(f"\nMeasured {len(rtts)} RTTs, average = {avg*1000:.3f} ms")
+    else:
+        print("No RTTs found.")

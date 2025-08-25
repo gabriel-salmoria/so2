@@ -1,71 +1,61 @@
+
+include project.config
+
 # --- Compiler and Flags ---
 
-# Using riscv64-linux-gnu-g++ for cross-compilation.
-# Flags enable C++17, all warnings, dependency generation, and static linking.
 CXX = riscv64-linux-gnu-g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -MMD -MP -static
 LDFLAGS = -static
 
 # --- Project Structure ---
-# Define root directories for source, includes, and build artifacts.
-ROOT_DIR   = project
-SRC_DIR    = $(ROOT_DIR)/src
-INCLUDE_DIR= $(ROOT_DIR)/include
-TARGET_DIR = target
+ROOT_DIR    = project
+SRC_DIR     = $(ROOT_DIR)/src
+INCLUDE_DIR = $(ROOT_DIR)/include
+TARGET_DIR  = target
 
-# Add the include directory to the compiler flags
 CXXFLAGS += -I$(INCLUDE_DIR)
+MAKEFLAGS += --silent
 
 # --- Source File Discovery ---
-# Find all .cpp files within the main source directory.
-SOURCES = $(shell find $(SRC_DIR) -type f -name "*.cpp")
-
-# Identify the 'main.cpp' for each component. These will become executables.
+SOURCES         = $(shell find $(SRC_DIR) -type f -name "*.cpp")
 COMPONENT_MAINS = $(wildcard $(SRC_DIR)/components/*/main.cpp)
-
-# All other .cpp files are considered common code to be shared across components.
 COMMON_SOURCES  = $(filter-out $(COMPONENT_MAINS),$(SOURCES))
 
 # --- Target Definitions ---
-# Generate object file paths for the common source files, preserving the directory structure under 'target'.
-COMMON_OBJECTS = $(patsubst $(ROOT_DIR)/%.cpp,$(TARGET_DIR)/%.o,$(COMMON_SOURCES))
+COMMON_OBJECTS  = $(patsubst $(ROOT_DIR)/%.cpp,$(TARGET_DIR)/%.o,$(COMMON_SOURCES))
+COMPONENT_BINS  = $(patsubst $(SRC_DIR)/components/%/main.cpp,$(TARGET_DIR)/components/%/main,$(COMPONENT_MAINS))
+DEPS            = $(patsubst $(ROOT_DIR)/%.cpp,$(TARGET_DIR)/%.d,$(SOURCES))
 
-# Generate the final executable names from the component main files.
-# e.g., 'project/src/components/ecu/main.cpp' -> 'target/components/ecu/main'
-COMPONENT_BINS = $(patsubst $(SRC_DIR)/components/%/main.cpp,$(TARGET_DIR)/components/%/main,$(COMPONENT_MAINS))
-
-# Generate a list of all dependency files (.d) that will be created by the compiler.
-DEPS = $(patsubst $(ROOT_DIR)/%.cpp,$(TARGET_DIR)/%.d,$(SOURCES))
-
+# --- Colors (optional) ---
+# YELLOW = \033[1;33m
+# GREEN  = \033[1;32m
+# RED    = \033[1;31m
+# RESET  = \033[0m
 
 # --- Build Rules ---
-
 .PHONY: all clean
 
-# Default target: build all component executables.
 all: $(COMPONENT_BINS)
+	@echo "==> Build complete!"
+	@scripts/execute $(DEF_MACHINES_NUMBER)
+	@python3 analysis.py
 
-# Rule to build a single component executable.
-# Depends on its specific main.o and all common object files.
-# e.g., target/components/ecu/main: target/src/components/ecu/main.o $(COMMON_OBJECTS)
+# Rule for linking each component binary
 $(TARGET_DIR)/components/%/main: $(TARGET_DIR)/src/components/%/main.o $(COMMON_OBJECTS)
-	@echo "==> Linking component '$*' -> $@"
+	@echo "LD  components/$*"
 	@mkdir -p $(dir $@)
-	$(CXX) $(LDFLAGS) $^ -o $@
+	@$(CXX) $(LDFLAGS) $^ -o $@
 
-# Generic rule to compile any .cpp file from the project directory into an object file.
-# The output path in 'target' mirrors the source path from 'project'.
-# e.g., 'target/src/api/nic.o' is created from 'project/src/api/nic.cpp'
+# Rule for compiling any .cpp to .o under target/
 $(TARGET_DIR)/%.o: $(ROOT_DIR)/%.cpp
-	@echo "==> Compiling $<"
+	@echo "CC  $(patsubst $(ROOT_DIR)/%,%,$(basename $<))"
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
-# Include all the generated dependency files.
-# The '-' prefix ensures that 'make' doesn't fail if the files don't exist yet.
+# Dependency includes
 -include $(DEPS)
 
-# Rule to clean up all build artifacts.
+# Clean target
 clean:
-	@echo "==> Cleaning build artifacts..."
+	@echo "CLEAN"
 	@rm -rf $(TARGET_DIR)
