@@ -7,8 +7,8 @@
 // --- Construtor e Destrutor ---
 
 NIC::NIC()
-    // A lista de inicialização de membros é a forma correta em C++ de inicializar
-    // os membros da classe antes do corpo do construtor ser executado.
+    // A lista de inicialização de membros 
+    // Inicializa os membros da classe antes do corpo do construtor ser executado.
     : _mac_address(),
       _receive_thread(),
       _running(true)
@@ -16,9 +16,12 @@ NIC::NIC()
     // Obtém o endereço MAC da própria interface e o armazena.
     _mac_address = get_self_mac_address("eth0");
 
-    // Pre-popula a lista de buffers livres com todos os buffers pré-alocados.
+    // Inicializa o pool de buffers
     for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
+        // Cria um obejto Buffer, no qual passa é armazenado no frame_memory(um bloco de memoria ja alocado)
+        // o ponteiro daquele buffer é guardado no buffer_wrappers
         _buffer_wrappers[i] = Buffer(&_frame_memory[i], sizeof(Ethernet::Frame));
+        // Fila de buffer livres
         _free_buffers.push(&_buffer_wrappers[i]);
     }
 
@@ -43,20 +46,20 @@ void NIC::receive_thread_loop() {
     while (_running) {
         // 1. Pega um buffer vazio do pool para usar no recebimento.
         Buffer* buf = alloc(Address(), 0, 0);
+        // Caso não tenha buffer vazio, ela espera e tenta de novo
         if (!buf) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10)); // Pool vazio, aguarda um pouco
             continue;
         }
 
         // 2. Bloqueia e espera por um pacote da engine.
-        // Usa Engine::receive para resolver o problema de "name hiding".
         int bytes_read = Engine::receive(buf->data(), buf->capacity());
 
         if (bytes_read > 0) {
             // 3. Define o tamanho lógico do buffer para o número de bytes realmente lidos.
             buf->size(bytes_read);
 
-            // 4. Inspeciona o frame para descobrir o número do protocolo (a "condição").
+            // 4. Inspeciona o frame para descobrir o número do protocolo 
             Ethernet::Frame* frame = buf->data();
             Protocol_Number proto = ntohs(frame->protocol);
 
@@ -80,6 +83,7 @@ void NIC::receive_thread_loop() {
 
 // Envio de frame com gerenciamento de buffer automatico (Interface de Conveniência)
 int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
+    // Pega um buffer vazio, já informando o destino e o protocolo
     Buffer* buf = this->alloc(dest, prot, size);
     if (!buf) {
         std::cerr << "NIC Error: Falha ao alocar buffer para envio." << std::endl;
@@ -95,7 +99,7 @@ int NIC::send(Buffer* buf) {
     if (!buf) {
         return -1;
     }
-    // Usa Engine::send para resolver o problema de "name hiding".
+    // Chama o send da engine para enviar os dados, passando o ponteiro
     int bytes_sent = Engine::send(buf->data(), buf->size());
     this->free(buf); // O buffer é sempre liberado após o envio.
     return bytes_sent;
@@ -105,26 +109,34 @@ int NIC::send(Buffer* buf) {
 // --- Métodos de Gerenciamento de Buffer ---
 
 NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
+    // Garante que o tamanho do payload solicitado + cabeçalho não passa o tamanho de um Frame
     if (size > MTU) {
         return nullptr;
     }
+    // Protege o pool_mutex com lock para que não tenha acesso simultaneo
     Buffer* buf = nullptr;
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
+        // Verifica se há buffer disponivel
         if (_free_buffers.empty()) {
             return nullptr;
         }
+        // Pega o buffer livre da frente da fila
         buf = _free_buffers.front();
         _free_buffers.pop();
+        // Pega o ponteiro dentro do buffer para ser o Frame
         Ethernet::Frame* frame_ptr = buf->data();
+        // Prepara já p cabeçalho do frame com destino, mac_address e protocolo
         frame_ptr->mac_destination = dst;
         frame_ptr->mac_source = _mac_address;
         frame_ptr->protocol = htons(prot);
+        // Define o novo tamanho
         buf->size(sizeof(Ethernet::Header) + size);
         return buf;
     }
 }
 
+// Recebe um buffer livre e adicione de volta a fila
 void NIC::free(Buffer* buf) {
     if (!buf) return;
     {
@@ -137,18 +149,24 @@ void NIC::free(Buffer* buf) {
 
 // Este método extrai dados de um buffer já recebido.
 int NIC::receive(Buffer* buf, Address* src, Address* dst, void* data, unsigned int max_size) {
+    // Verifica se o buffer e o ponteiro de dados não são nulos
     if (!buf || !buf->data()) {
         return -1;
     }
+    // Pega o ponteiro de dados do buffer e transforma em um Frame
     Ethernet::Frame* frame_ptr = buf->data();
+    // Pega o endereço mac_source e mac_destination
     if (src) *src = frame_ptr->mac_source;
     if (dst) *dst = frame_ptr->mac_destination;
 
+    // Calcula o tamanho do payload
     unsigned int header_size = sizeof(Ethernet::Header);
     int payload_size = buf->size() - header_size;
     if (payload_size < 0) payload_size = 0;
 
+    // Protege contra um overflow no buffer
     unsigned int copy_size = (payload_size > max_size) ? max_size : payload_size;
+    // Copia os dados do payload para o buffer
     if (copy_size > 0) {
         memcpy(data, frame_ptr->payload, copy_size);
     }
@@ -164,9 +182,9 @@ int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int m
 }
 
 
-// --- Função Auxiliar ---
-
+// Pega o próprio Mac Adrress
 NIC::Address NIC::get_self_mac_address(const char* interface_name) {
+    // acessa o arquivo onde está o endereço
     char path[256];
     snprintf(path, sizeof(path), "/sys/class/net/%s/address", interface_name);
 
@@ -176,6 +194,7 @@ NIC::Address NIC::get_self_mac_address(const char* interface_name) {
         throw std::runtime_error("Falha ao abrir o arquivo de endereço MAC.");
     }
 
+    // Le e decodifica o endereço
     unsigned int mac_parts[6];
     Address self_address;
 
@@ -194,7 +213,7 @@ NIC::Address NIC::get_self_mac_address(const char* interface_name) {
     return self_address;
 }
 
-
+// Metódo publico para pegar o mac_address
 const NIC::Address& NIC::address() const {
     return _mac_address;
 }
