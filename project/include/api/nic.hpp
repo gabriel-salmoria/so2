@@ -18,7 +18,7 @@ class Protocol;
 // Herda de Ethernet (para definições), Concurrent_Observed (para ser um "publisher")
 // e private Engine (para usar a engine internamente sem expor seus métodos).
 class NIC : public Ethernet,
-            public Concurrent_Observed<Buffer<Ethernet::Frame>, Ethernet::Protocol>, // <-- ALTERAÇÃO AQUI
+            public Concurrent_Observed<Buffer<Ethernet::Frame>, Ethernet::Protocol>,
             private Engine
 {
 public:
@@ -26,7 +26,6 @@ public:
     typedef Ethernet::Address Address;
     typedef Ethernet::Protocol Protocol_Number;
     typedef ::Buffer<Ethernet::Frame> Buffer; // Usa o template global Buffer
-    // Estes aliases agora devem corresponder aos nomes corretos do observer_interfaces.hpp
     typedef Concurrent_Observer<Buffer, Protocol_Number> Observer;
     typedef Concurrent_Observed<Buffer, Protocol_Number> Observed;
 
