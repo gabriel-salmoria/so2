@@ -196,6 +196,6 @@ NIC::Address NIC::get_self_mac_address(const char* interface_name) {
 }
 
 
-Ethernet::Address const &NIC::address(){
-    return _mac_address_source;
+const NIC::Address& NIC::address() const {
+    return _mac_address;
 }
