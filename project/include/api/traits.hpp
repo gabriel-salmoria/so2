@@ -5,6 +5,8 @@
 // Forward declare the NIC class
 class NIC;
 
+class RT_CSVP;
+
 // Default traits for all components
 template<typename T>
 struct Traits {};
@@ -15,5 +17,11 @@ struct Traits<NIC> {
     static const unsigned int SEND_BUFFERS = 16; // Example: 16 buffers for sending
     static const unsigned int RECEIVE_BUFFERS = 16; // Example: 16 buffers for receiving
 };
+template<>
+struct Traits<RT_CSVP> {
+    // Define o número de protocolo Ethernet que a NIC deve escutar
+    static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::RT_CSVP;
+};
+
 
 #endif // TRAITS_HPP

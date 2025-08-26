@@ -1,4 +1,5 @@
 #include "ethernet.hpp"
+#include "observer_interfaces.hpp"
 
 #ifndef PROTOCOL_H
 #define PROTOCOL_H
@@ -23,8 +24,12 @@ public:
     // FIXME: define Port according to your NIC or upper layer
     typedef unsigned short Port;
 
-    typedef Conditional_Data_Observer<Buffer, Port> Observer;
-    typedef Conditionally_Data_Observed<Buffer, Port> Observed;
+    // typedef Conditional_Data_Observer<Buffer, Port> Observer;
+    // typedef Conditionally_Data_Observed<Buffer, Port> Observed;
+
+    //correção:
+    typedef Concurrent_Observer<Buffer, Port> Observer;
+    typedef Concurrent_Observed<Buffer, Port> Observed;
 
     class Address
     {
@@ -43,6 +48,8 @@ public:
             return (_paddr == a._paddr) && (_port == a._port);
         }
 
+        Physical_Address paddr() const { return _paddr; }
+        Port port() const { return _port; } 
     private:
         Physical_Address _paddr;
         Port _port;
@@ -84,7 +91,7 @@ public:
     // return s;
 
 private:
-    void update(
+    virtual void update(
         typename NIC::Observed * obs,
         typename NIC::Protocol_Number prot,
         Buffer * buf
