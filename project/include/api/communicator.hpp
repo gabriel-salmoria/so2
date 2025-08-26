@@ -1,42 +1,106 @@
+#ifndef COMMUNICATOR_HPP
+#define COMMUNICATOR_HPP
+
 #include "observer_interfaces.hpp"
+#include "message.hpp" 
+#include "ethernet.hpp" 
+
+// Forward-declare the Channel template (your Protocol class)
+template <typename T>
+class Protocol;
+
+// This class acts as an Observer of a Channel (Protocol), listening for messages
+// on a specific Port. It provides a simple, blocking send/receive interface for the application.
+template <typename Channel>
+class Communicator : public Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>
+{
+public:
+    // --- Type Definitions ---
+    using Observer = Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>;
+    using Buffer = typename Channel::Buffer;
+    using Address = typename Channel::Address;
+    using Port = typename Channel::Port;
+
+
+public:
+    // --- Method declaration ---
+    // Constructs a communicator and attaches it to a specific port
+    Communicator(Channel* channel, const Address& address);
+
+    //Destructor. Detaches the communicator from the channel.
+    ~Communicator();
+
+    // Broadcasts a message
+    bool send(const Message* message);
+
+    // Blocking call, message object needs to be instantiated before call
+    bool receive(Message* message);
+
+private:
+    // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
+    void update(Port port, Buffer* buf) override;
+
+private:
+    Channel* _channel; // Pointer to the protocol layer below
+    Port _port;        // The port this communicator is bound to
+    Address _address;  // The full address this communicator is bound to
+};
+
+
+// --- Method Implementations ---
 
 template <typename Channel>
-class Communicator //: public Concurrent_Observer<typename Channel::Observer::Observed_Data,
-                   // typename Channel::Observer::Observing_Condition>
+Communicator<Channel>::Communicator(Channel* channel, const Address& address)
+    : _channel(channel), _address(address)
 {
+    // Subscribe using the port from our full address.
+    _channel->attach(this, _address.port());
+}
 
-    class Message;
+template <typename Channel>
+Communicator<Channel>::~Communicator()
+{
+    // Unsubscribe from the channel.
+    _channel->detach(this, _port);
+}
 
-    typedef Concurrent_Observer<typename Channel::Observer::Observed_Data,
-    typename Channel::Observer::Observing_Condition> Observer;
-    typedef typename Channel::Buffer Buffer;
-    typedef typename Channel::Address Address;
+template <typename Channel>
+bool Communicator<Channel>::send(const Message* message) {
+    // Set the same port, but to broadcast
+    Address destination(Ethernet::BROADCAST, _address.port());
+    // Tell the channel to send our message from our port to the broadcast address.
+    return (_channel->send(_address, destination, message->data(), message->size()) > 0);
+}
 
-    public:
-    Communicator(Channel * channel, Address address): _channel(channel), _address(address) {
-        _channel->attach(this, address);
+template <typename Channel>
+bool Communicator<Channel>::receive(Message* message)
+{
+    // 1. This is the blocking call. The application thread will sleep here until
+    //    the update() method is called by the NIC's thread.
+    Buffer* buf = Observer::updated();
+    if (!buf) {
+        return false;
     }
 
-    ~Communicator() {
-        Channel::detach(this, _address);
-    }
+    // 2. We have received a buffer. Now, use the channel's utility 'receive' method
+    //    to parse the buffer and copy the payload into our message object.
+    Address from;
+    int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
 
-    // estes serão importantes agora.
-    bool send(const Message * message);
-    bool receive(Message * message);
+    // 3. We finaly free the buffer used for the receive communication
+    _channel->free(buf);
 
-    private:
+    return (payload_size > 0);
+}
 
-    void update(
-        typename Channel::Observed * obs,
-        typename Channel::Observer::Observing_Condition c,
-        Buffer * buf
-    ) {
-            Observer::update(c, buf); // releases the thread waiting for data
-    }
+template <typename Channel>
+void Communicator<Channel>::update(Port port, Buffer* buf)
+{
+    // This is the callback from the Protocol layer.
+    // We call the base class's update method, which will put the buffer
+    // in a thread-safe queue and signal the semaphore that the receive()
+    // method is waiting on.
+    Observer::update(port, buf);
+}
 
-    private:
-
-    Channel * _channel;
-    Address _address;
-};
+#endif // COMMUNICATOR_HPP

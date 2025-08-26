@@ -1,107 +1,114 @@
+#ifndef PROTOCOL_HPP
+#define PROTOCOL_HPP
+
 #include "ethernet.hpp"
 #include "observer_interfaces.hpp"
+#include <arpa/inet.h>
 
-#ifndef PROTOCOL_H
-#define PROTOCOL_H
-
-// Forward declarations for dependencies
-template<typename T> class Traits;
-template<typename T, typename P> class Conditional_Data_Observer;
-template<typename T, typename P> class Conditionally_Data_Observed;
-
+// Forward-declara a classe NIC para evitar dependências circulares de includes.
+class NIC;
 
 // Communication Protocol
-template <typename NIC>
-class Protocol : private NIC::Observer
+template <typename TheNIC>
+class Protocol : public TheNIC::Observer
 {
 public:
-    static const typename NIC::Protocol_Number PROTO =
-        Traits<Protocol<NIC>>::ETHERNET_PROTOCOL_NUMBER;
-
-    typedef typename NIC::Buffer Buffer;
-    typedef typename NIC::Address Physical_Address;
-
-    // FIXME: define Port according to your NIC or upper layer
+    // --- Definições de Tipo ---
+    typedef typename TheNIC::Buffer Buffer;
+    typedef typename TheNIC::Address Physical_Address;
     typedef unsigned short Port;
 
-    // typedef Conditional_Data_Observer<Buffer, Port> Observer;
-    // typedef Conditionally_Data_Observed<Buffer, Port> Observed;
-
-    //correção:
+    // Corrige os nomes para corresponder ao observer_interfaces.hpp
     typedef Concurrent_Observer<Buffer, Port> Observer;
     typedef Concurrent_Observed<Buffer, Port> Observed;
 
+    // --- Estrutura do Header ---
+    // A definição completa do Header deve vir ANTES de ser usada em sizeof().
+    struct Header {
+        Port source_port;
+        Port dest_port;
+        // Outros campos do protocolo podem ser adicionados aqui.
+    } __attribute__((packed));
+
+    // A MTU do payload deste protocolo é a MTU da NIC menos o nosso header.
+    static const unsigned int MTU = TheNIC::MTU - sizeof(Header);
+    typedef unsigned char Data[MTU];
+
+    // --- Endereçamento do Protocolo ---
     class Address
     {
     public:
-        struct Null {}; // tag type instead of "enum Null"
+        Address(Physical_Address paddr = Physical_Address(), Port port = 0)
+            : _paddr(paddr), _port(port) {}
 
-        Address();
-        Address(const Null &);
-        Address(Physical_Address paddr, Port port);
-
-        operator bool() const {
-            return (_paddr || _port);
-        }
-
-        bool operator==(Address a) {
-            return (_paddr == a._paddr) && (_port == a._port);
+        operator bool() const { return _paddr || _port; }
+        bool operator==(const Address& other) const {
+            return (_paddr == other._paddr) && (_port == other._port);
         }
 
         Physical_Address paddr() const { return _paddr; }
-        Port port() const { return _port; } 
+        Port port() const { return _port; }
+
     private:
         Physical_Address _paddr;
         Port _port;
     };
 
-    class Header; // forward-declared
-
-    static const unsigned int MTU = NIC::MTU - sizeof(Header);
-    typedef unsigned char Data[MTU];
-
+    // --- Estrutura do Pacote ---
     class Packet : public Header
     {
     public:
-        Packet();
-        Header * header();
+        Packet() = default;
+        Header* header() { return this; }
         template<typename T>
-        T * data() { return reinterpret_cast<T *>(&_data); }
+        T* data() { return reinterpret_cast<T*>(&_data); }
 
     private:
         Data _data;
     } __attribute__((packed));
 
+
 protected:
-    Protocol(NIC * nic) : _nic(nic) { _nic->attach(this, PROTO); }
+    // O construtor é protegido; apenas classes filhas (como RT_CSVP) podem chamá-lo.
+    Protocol(TheNIC* nic, typename TheNIC::Protocol_Number proto_id) : _nic(nic) {
+        _nic->attach(this, proto_id);
+    }
+    TheNIC* _nic;
+    Observed _observed; // Cada instância do protocolo tem sua própria lista de observers.
 
 public:
-    ~Protocol() { _nic->detach(this, PROTO); }
+    virtual ~Protocol() = default;
 
-    static int send(Address from, Address to, const void * data, unsigned int size);
-    static int receive(Buffer * buf, Address from, void * data, unsigned int size);
+    // Métodos a serem implementados pela classe concreta (ex: RT_CSVP)
+    virtual int send(Address from, Address to, const void* data, unsigned int size) = 0;
+    virtual int receive(Buffer* buf, Address& from, void* data, unsigned int size) = 0;
 
-    static void attach(Observer * obs, Address address);
-    static void detach(Observer * obs, Address address);
-
-    // Buffer * buf = NIC::alloc(to.paddr, PROTO, sizeof(Header) + size)
-    // NIC::send(buf)
-    // unsigned int s = NIC::receive(buf, &from.paddr, &to.paddr, data, size)
-    // NIC::free(buf)
-    // return s;
-
-private:
-    virtual void update(
-        typename NIC::Observed * obs,
-        typename NIC::Protocol_Number prot,
-        Buffer * buf
-    ) {
-        if(!_observed.notify(buf)) // should call receive(...)
-            _nic->free(buf);
+    // Métodos para o Communicator se registrar
+    void attach(Observer* obs, Port port) {
+        _observed.attach(obs, port);
+    }
+    void detach(Observer* obs, Port port) {
+        _observed.detach(obs, port);
     }
 
-    NIC * _nic;
-    static Observed _observed; // usually a singleton
+private:
+    // O método update() é chamado pela NIC quando um pacote chega.
+    void update(typename TheNIC::Protocol_Number prot, Buffer* buf) override {
+        (void)prot; // Evita warning de parâmetro não utilizado
+
+        // Extrai o header do protocolo para descobrir a porta de destino.
+        Ethernet::Frame* frame = reinterpret_cast<Ethernet::Frame*>(buf->data());
+        Header* header = reinterpret_cast<Header*>(frame->payload);
+        Port dest_port = ntohs(header->dest_port);
+
+        // Notifica o Communicator que está escutando nesta porta.
+        if (!_observed.notify(dest_port, buf)) {
+            // Se ninguém estava escutando, libera o buffer.
+            _nic->free(buf);
+        }
+    }
+
+    
 };
 
-#endif // PROTOCOL_H
+#endif // PROTOCOL_HPP

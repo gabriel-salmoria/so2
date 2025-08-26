@@ -2,6 +2,9 @@
 #define ETHERNET_HPP
 
 #include <cstdint>
+#include <string>   
+#include <cstdio>   
+#include <cstring>  
 
 class Ethernet {
 public:
@@ -12,11 +15,23 @@ public:
         RT_CSVP = 0x88B6 // CRITICAL SYSTEM VEHICULAR PROTOCOL
     };
 
-    // Max packet size for ethernet is 1518 bytes
-    static const unsigned int MAX_ETHER_PACKET_SIZE = 1518;
-
     struct Address {
         uint8_t bytes[6];
+
+        // --- Mova as funções para DENTRO do struct Address ---
+
+        // Compara este Address com outro para verificar igualdade.
+        bool operator==(const Address& other) const {
+            return memcmp(bytes, other.bytes, 6) == 0;
+        }
+
+        // Converte o endereço MAC de 6 bytes para um formato de string imprimível.
+        std::string to_string() const {
+            char buf[18];
+            snprintf(buf, sizeof(buf), "%02x:%02x:%02x:%02x:%02x:%02x",
+                        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+            return std::string(buf);
+        }
     };
 
     struct Frame {

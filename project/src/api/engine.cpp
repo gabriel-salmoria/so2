@@ -32,7 +32,7 @@ Engine::Engine() {
 
     // Fill in the required fields, using same configs as when creating socket
     socket_address.sll_family   = AF_PACKET;
-    socket_address.sll_protocol = htons(0x88B5);
+    socket_address.sll_protocol = htons(ETH_P_ALL);
     socket_address.sll_ifindex  = _interface_index;
 
     // 4. Call bind() to lock the socket to the "eth0" interface

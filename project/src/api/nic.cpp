@@ -15,11 +15,10 @@ NIC::NIC()
 {
     // Obtém o endereço MAC da própria interface e o armazena.
     _mac_address = get_self_mac_address("eth0");
-    //std::cout << "NIC inicializada. Endereço MAC: " << _mac_address.to_string() << std::endl;
 
     // Pre-popula a lista de buffers livres com todos os buffers pré-alocados.
     for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
-        _buffer_wrappers[i] = Buffer(&_frame_memory[i], Ethernet::MAX_ETHER_PACKET_SIZE);
+        _buffer_wrappers[i] = Buffer(&_frame_memory[i], sizeof(Ethernet::Frame));
         _free_buffers.push(&_buffer_wrappers[i]);
     }
 
@@ -106,7 +105,7 @@ int NIC::send(Buffer* buf) {
 // --- Métodos de Gerenciamento de Buffer ---
 
 NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
-    if (size > Ethernet::MAX_ETHER_PACKET_SIZE - sizeof(Ethernet::Header)) {
+    if (size > MTU) {
         return nullptr;
     }
     Buffer* buf = nullptr;
@@ -117,13 +116,13 @@ NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
         }
         buf = _free_buffers.front();
         _free_buffers.pop();
+        Ethernet::Frame* frame_ptr = buf->data();
+        frame_ptr->mac_destination = dst;
+        frame_ptr->mac_source = _mac_address;
+        frame_ptr->protocol = htons(prot);
+        buf->size(sizeof(Ethernet::Header) + size);
+        return buf;
     }
-    Ethernet::Frame* frame_ptr = buf->data();
-    frame_ptr->mac_destination = dst;
-    frame_ptr->mac_source = _mac_address;
-    frame_ptr->protocol = htons(prot);
-    buf->size(sizeof(Ethernet::Header) + size);
-    return buf;
 }
 
 void NIC::free(Buffer* buf) {

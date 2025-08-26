@@ -42,6 +42,11 @@ public:
         return _data.size();
     }
 
+    // Returns the total allocated capacity of the internal buffer
+    size_t capacity() const {
+        return _data.capacity();
+    }
+
 private:
     // The internal buffer that holds the message data.
     std::vector<uint8_t> _data;

@@ -22,6 +22,8 @@ class NIC : public Ethernet,
             private Engine
 {
 public:
+    static const unsigned int MTU = sizeof(Ethernet::Frame) - sizeof(Ethernet::Header);
+
     // --- Definições de Tipo ---
     typedef Ethernet::Address Address;
     typedef Ethernet::Protocol Protocol_Number;
@@ -81,7 +83,7 @@ public:
     }
 
     // --- Getters ---
-    const Address& address() const { return _mac_address; }
+    const Address& address() const;
 
 private:
     // A função que executa em loop na thread dedicada de recebimento (_receive_thread)

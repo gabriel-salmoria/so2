@@ -87,7 +87,7 @@ public:
     Concurrent_Observer() : _count(0) {}
     ~Concurrent_Observer() {}
 
-    void update(Condition, Data * d) {
+    virtual void update(Condition, Data * d) {
         {
             std::lock_guard<std::mutex> lock(_mtx);
             _data.push(d);

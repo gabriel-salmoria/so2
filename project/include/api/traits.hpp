@@ -2,6 +2,8 @@
 #ifndef TRAITS_HPP
 #define TRAITS_HPP
 
+#include "ethernet.hpp"
+
 // Forward declare the NIC class
 class NIC;
 

@@ -1,37 +1,27 @@
 #ifndef RT_CSVP_HPP
 #define RT_CSVP_HPP
 
-#include "protocol.hpp"
-#include "nic.hpp"
-#include <arpa/inet.h> // Para htons e ntoohs
+#include "api/protocol.hpp"
+#include "api/nic.hpp"
 
-// Este é o cabeçalho que seu protocolo adicionará ao payload do Ethernet.
-struct RT_CSVP_Header {
-    Protocol<NIC>::Port source_port;
-    Protocol<NIC>::Port dest_port;
-} __attribute__((packed));
-
-// RT_CSVP é a implementação concreta do template Protocol
+// RT_CSVP é a implementação concreta do template Protocol.
+// Ele herda de Protocol<NIC>, especificando que usará a sua classe NIC.
 class RT_CSVP : public Protocol<NIC> {
 public:
-    // O construtor é responsável por ligar esta camada à NIC
+    // O construtor passa o ponteiro da NIC para a classe base Protocol
+    // e também passa o número do protocolo que ele representa, lido do Traits.
     RT_CSVP(NIC* nic);
-    ~RT_CSVP();
 
-    // API Pública e Estática
-    static int send(Address from, Address to, const void* data, unsigned int size);
-    static int receive(Buffer* buf, Address& from, void* data, unsigned int size);
-    static void attach(Observer* obs, Address address);
-    static void detach(Observer* obs, Address address);
+    // --- Implementação dos Métodos Virtuais Puros da Classe Protocol ---
 
-private:
-    // O método update é chamado pela camada NIC quando um pacote para nosso protocolo chega.
-    // Ele precisa ser 'protected' e 'virtual' na classe base (Protocol).
-    void update(typename NIC::Observed* obs, typename NIC::Protocol_Number prot, Buffer* buf) override;
+    // Constrói e envia um pacote do nosso protocolo.
+    int send(Address from, Address to, const void* data, unsigned int size) override;
 
-    // Ponteiro estático para a NIC e objeto Observed estático para os Communicators
-    static NIC* _nic;
-    static Observed _observed;
+    // Extrai dados de um buffer recebido do nosso protocolo.
+    int receive(Buffer* buf, Address& from, void* data, unsigned int size) override;
+
+    // Simplesmente chama o free do NIC
+    void free(Buffer* buf);
 };
 
 #endif // RT_CSVP_HPP
