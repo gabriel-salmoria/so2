@@ -10,9 +10,6 @@
 #include <arpa/inet.h>
 #include <cstring>
 
-// Max packet size for ethernet is 1518 bytes
-#define MAX_PACKET_SIZE 1518 // [TEMP] Not currently used
-
 // Constructor of the Engine, just instantiates the socket correctly
 Engine::Engine() {
 
