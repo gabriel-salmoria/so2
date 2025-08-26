@@ -51,7 +51,7 @@ bin/
 traffic/
 
 logs/
-Image
-*.cpio
+#Image
+#*.cpio
 
 anotacoes_victoria.txt
