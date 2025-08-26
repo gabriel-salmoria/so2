@@ -38,14 +38,20 @@ create_initramfs() {
         cpio -id < ../initramfs.cpio
 
         # update src
-        rm -rf src/*
+        cd src/
+        rm -rf *
+        cd ..
+
         cp -r ../target/* src/
 
+
         # update init
+        chmod +x ../scripts/init
         cp ../scripts/init .
 
         # repack to root dir
-        find . | cpio -o -H newc > ../initramfs.cpio
+        find . | cpio -o -H newc > initramfs.cpio
+        mv initramfs.cpio ..
 
         cd ..
         rm -rf tmp_init
