@@ -4,7 +4,7 @@ include project.config
 # --- Compiler and Flags ---
 
 CXX = riscv64-linux-gnu-g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -Wpedantic -MMD -MP -static
+CXXFLAGS = -std=c++17  -MMD -MP -static #-Wall -Wextra -Wpedantic
 LDFLAGS = -static
 
 # --- Project Structure ---
