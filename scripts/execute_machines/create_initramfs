@@ -50,7 +50,7 @@ create_initramfs() {
         cp ../scripts/init .
 
         # repack to root dir
-        find . | cpio -o -H newc > initramfs.cpio
+        find . ! -name initramfs.cpio | cpio -o -H newc > initramfs.cpio
         mv initramfs.cpio ..
 
         cd ..
