@@ -36,6 +36,10 @@ public:
     // Blocking call, message object needs to be instantiated before call
     bool receive(Message* message);
 
+    const Address& getAddress() const {
+        return _address;
+    }
+
 private:
     // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
     void update(Port port, Buffer* buf) override;

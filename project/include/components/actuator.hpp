@@ -11,15 +11,15 @@ protected:
     float min_force;
 
 public:
-    Actuator(const std::string& actuator_id, Communicator<Protocol>* comm, 
-             float min = 0.0f, float max = 100.0f)
-        : Component<Protocol>(actuator_id, "ACTUATOR", comm),
-          current_state(0.0f), target_state(0.0f), 
+    // --- AJUSTE AQUI: de std::string para int ---
+    Actuator(int actuator_id, Communicator<Protocol>* comm, float min = 0.0f, float max = 100.0f)
+        : Component<Protocol>(actuator_id, "ACTUATOR", comm), 
+          current_state(0.0f), target_state(0.0f),
           min_force(min), max_force(max) {}
-    
+
     virtual ~Actuator() = default;
-    
-    // métodos específicos de atuador
+
+    // --- Métodos específicos de atuador ---
     virtual bool setTarget(float target) {
         if (target >= min_force && target <= max_force) {
             target_state = target;
@@ -27,11 +27,13 @@ public:
         }
         return false;
     }
-    
+
     virtual float getCurrentState() const { return current_state; }
     virtual float getTargetState() const { return target_state; }
-    
+
     float getMinForce() const { return min_force; }
     float getMaxForce() const { return max_force; }
-};
 
+    // Lembre-se que esta classe ainda é abstrata, pois não implementa
+    // os métodos initialize(), process(), etc., da classe Component.
+};
