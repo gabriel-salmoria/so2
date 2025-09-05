@@ -28,7 +28,5 @@ public:
     bool hasNewData() const { return data_ready; }
     float getLastReading() const { return last_reading; }
     
-    // Lembre-se que esta classe continua abstrata por dois motivos:
-    // 1. Ela não implementa os métodos puros da classe Component (initialize, etc.).
-    // 2. Ela introduz seus próprios métodos puros (read, calibrate).
+   
 };

@@ -34,6 +34,4 @@ public:
     float getMinForce() const { return min_force; }
     float getMaxForce() const { return max_force; }
 
-    // Lembre-se que esta classe ainda é abstrata, pois não implementa
-    // os métodos initialize(), process(), etc., da classe Component.
 };
