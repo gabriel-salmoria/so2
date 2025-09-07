@@ -18,7 +18,7 @@ NIC::NIC(Engine* engine)
     if (!engine) {
         throw std::invalid_argument("Engine cannot be null");
     }
-    _mac_address = get_self_mac_address("eth0");
+    _mac_address = _engine->get_self_mac_address();
 
     // Obtém o endereço MAC da própria interface e o armazena.
     //_mac_address = get_self_mac_address("eth0");
@@ -131,6 +131,7 @@ NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
         // Pega o buffer livre da frente da fila
         buf = _free_buffers.front();
         _free_buffers.pop();
+
         // Pega o ponteiro dentro do buffer para ser o Frame
         Ethernet::Frame* frame_ptr = buf->data();
         // Prepara já p cabeçalho do frame com destino, mac_address e protocolo
@@ -139,6 +140,7 @@ NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
         frame_ptr->protocol = htons(prot);
         // Define o novo tamanho
         buf->size(sizeof(Ethernet::Header) + size);
+
         return buf;
     }
 }
@@ -160,6 +162,7 @@ int NIC::receive(Buffer* buf, Address* src, Address* dst, void* data, unsigned i
     if (!buf || !buf->data()) {
         return -1;
     }
+
     // Pega o ponteiro de dados do buffer e transforma em um Frame
     Ethernet::Frame* frame_ptr = buf->data();
     // Pega o endereço mac_source e mac_destination
@@ -188,35 +191,6 @@ int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int m
     return -1;
 }
 
-
-// let the mac be here for now, will still be used for the engine rn.
-NIC::Address NIC::get_self_mac_address(const char* interface_name) {
-    char path[256];
-    snprintf(path, sizeof(path), "/sys/class/net/%s/address", interface_name);
-
-    FILE* f = fopen(path, "r");
-    if (!f) {
-        perror("NIC Error: Nao foi possivel abrir o arquivo de MAC address");
-        throw std::runtime_error("Falha ao abrir o arquivo de endereço MAC.");
-    }
-
-    unsigned int mac_parts[6];
-    NIC::Address self_address;
-
-    if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x",
-               &mac_parts[0], &mac_parts[1], &mac_parts[2],
-               &mac_parts[3], &mac_parts[4], &mac_parts[5]) == 6) {
-        for (int i = 0; i < 6; ++i) {
-            self_address.bytes[i] = static_cast<uint8_t>(mac_parts[i]);
-        }
-    } else {
-        fclose(f);
-        throw std::runtime_error("Falha ao ler o endereço MAC do arquivo.");
-    }
-
-    fclose(f);
-    return self_address;
-}
 
 
 

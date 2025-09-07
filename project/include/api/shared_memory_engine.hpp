@@ -2,6 +2,7 @@
 #define SHARED_MEMORY_ENGINE_HPP
 
 #include "engine.hpp"
+#include "nic.hpp"
 
 class SharedMemoryEngine : public Engine {
 public:
@@ -10,6 +11,7 @@ public:
 
     int send(const void* data, unsigned int size) override;
     int receive(void* data, unsigned int size) override;
+    NIC::Address get_self_mac_address() override;
 
 private:
     int _socket_fd;

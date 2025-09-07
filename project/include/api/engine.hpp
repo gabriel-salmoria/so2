@@ -1,6 +1,10 @@
 #ifndef SOCKET_ENGINE_HPP
 #define SOCKET_ENGINE_HPP
+
+#include "api/ethernet.hpp"
+
 #pragma once
+
 
 class Engine {
 public:
@@ -8,6 +12,7 @@ public:
 
     virtual int send(const void* data, unsigned int size) = 0;
     virtual int receive(void* data, unsigned int size) = 0;
+    virtual Ethernet::Address get_self_mac_address() = 0;
 
 
 //private:
