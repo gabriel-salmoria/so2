@@ -1,6 +1,6 @@
 #pragma once
-#include "../../../../include/components/sensor.hpp"
-#include "../../../api/rt_csvp.cpp"
+#include "components/sensor.hpp"
+#include "api/rt_csvp.hpp"
 #include <thread>
 
 // Pacote de dados específico para este sensor

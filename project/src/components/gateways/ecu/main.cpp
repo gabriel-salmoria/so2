@@ -1,5 +1,5 @@
-#include "ecu.hpp" 
-#include "../../../api/nic.cpp" 
+#include "ecu.hpp"
+#include "api/nic.hpp"
 #include "api/rt_csvp.hpp"
 #include "api/communicator.hpp"
 
@@ -10,7 +10,7 @@ int main() {
         // 1. Inicializa as camadas singleton da pilha de rede
         NIC nic;
         RT_CSVP channel(&nic);
-        
+
         // 2. Define o endereço e cria o Communicator para este componente
         const RT_CSVP::Port ECU_PORT = 1001;
         RT_CSVP::Address my_address(nic.address(), ECU_PORT);
@@ -18,7 +18,7 @@ int main() {
 
         // 3. Cria a instância do componente, injetando sua dependência (o communicator)
         ECU ecu(1, &comm); // ID do componente = 1
-        
+
         // 4. Inicia o ciclo de vida do componente. O start() chamará o initialize(),
         //    que por sua vez lançará as threads internas.
         ecu.start();

@@ -1,6 +1,6 @@
 #pragma once
-#include "../../../../include/components/actuator.hpp"
-#include "../../../api/rt_csvp.cpp"
+#include "components/actuator.hpp"
+#include "api/rt_csvp.hpp"
 #include <thread>
 
 // Pacote de comando para este atuador

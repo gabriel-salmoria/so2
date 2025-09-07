@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../../../include/components/gateway.hpp"
+#include "components/gateway.hpp"
 #include "api/rt_csvp.hpp"   // Precisamos do tipo RT_CSVP para o template
 
 // Estrutura do pacote de dados que a nossa aplicação ECU irá trocar.
