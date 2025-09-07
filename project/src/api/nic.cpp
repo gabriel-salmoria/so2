@@ -6,15 +6,20 @@
 
 // --- Construtor e Destrutor ---
 
-NIC::NIC()
+NIC::NIC(Engine* engine, const Address& mac_address)
     // A lista de inicialização de membros 
     // Inicializa os membros da classe antes do corpo do construtor ser executado.
-    : _mac_address(),
+    : _mac_address(mac_address),
       _receive_thread(),
-      _running(true)
+      _running(true),
+      _engine(engine)
 {
+
+    if (!engine) {
+        throw std::invalid_argument("ENgine cannot be null");
+    }
     // Obtém o endereço MAC da própria interface e o armazena.
-    _mac_address = get_self_mac_address("eth0");
+    //_mac_address = get_self_mac_address("eth0");
 
     // Inicializa o pool de buffers
     for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
@@ -53,7 +58,7 @@ void NIC::receive_thread_loop() {
         }
 
         // 2. Bloqueia e espera por um pacote da engine.
-        int bytes_read = Engine::receive(buf->data(), buf->capacity());
+        int bytes_read = _engine->receive(buf->data(), buf->capacity());
 
         if (bytes_read > 0) {
             // 3. Define o tamanho lógico do buffer para o número de bytes realmente lidos.
@@ -100,7 +105,7 @@ int NIC::send(Buffer* buf) {
         return -1;
     }
     // Chama o send da engine para enviar os dados, passando o ponteiro
-    int bytes_sent = Engine::send(buf->data(), buf->size());
+    int bytes_sent = _engine->send(buf->data(), buf->size());
     this->free(buf); // O buffer é sempre liberado após o envio.
     return bytes_sent;
 }
@@ -182,36 +187,6 @@ int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int m
 }
 
 
-// Pega o próprio Mac Adrress
-NIC::Address NIC::get_self_mac_address(const char* interface_name) {
-    // acessa o arquivo onde está o endereço
-    char path[256];
-    snprintf(path, sizeof(path), "/sys/class/net/%s/address", interface_name);
-
-    FILE *f = fopen(path, "r");
-    if (!f) {
-        perror("NIC Error: Nao foi possivel abrir o arquivo de MAC address");
-        throw std::runtime_error("Falha ao abrir o arquivo de endereço MAC.");
-    }
-
-    // Le e decodifica o endereço
-    unsigned int mac_parts[6];
-    Address self_address;
-
-    if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x",
-               &mac_parts[0], &mac_parts[1], &mac_parts[2],
-               &mac_parts[3], &mac_parts[4], &mac_parts[5]) == 6) {
-        for (int i = 0; i < 6; ++i) {
-            self_address.bytes[i] = static_cast<uint8_t>(mac_parts[i]);
-        }
-    } else {
-        fclose(f);
-        throw std::runtime_error("Falha ao ler o endereço MAC do arquivo.");
-    }
-
-    fclose(f);
-    return self_address;
-}
 
 // Metódo publico para pegar o mac_address
 const NIC::Address& NIC::address() const {

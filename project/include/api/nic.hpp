@@ -17,9 +17,8 @@ class Protocol;
 
 // Herda de Ethernet (para definições), Concurrent_Observed (para ser um "publisher")
 // e private Engine (para usar a engine internamente sem expor seus métodos).
-class NIC : public Ethernet,
-            public Concurrent_Observed<Buffer<Ethernet::Frame>, Ethernet::Protocol>,
-            private Engine
+class NIC : public Concurrent_Observed<Buffer<Ethernet::Frame>, Ethernet::Protocol>
+            //private Engine
 {
 public:
     static const unsigned int MTU = sizeof(Ethernet::Frame) - sizeof(Ethernet::Header);
@@ -50,9 +49,10 @@ private:
     std::thread _receive_thread;
     // Flag para controlar o ciclo de vida da thread de recebimento
     bool _running = true;
+    Engine* _engine;
 
 public:
-    NIC();
+    NIC(Engine* engine, const Address& mac_address);
     ~NIC();
 
     // Aloca um buffer para receber/enviar mensagens
@@ -89,7 +89,7 @@ private:
     // A função que executa em loop na thread dedicada de recebimento (_receive_thread)
     void receive_thread_loop();
     // Função auxiliar para obter o endereço MAC da própria interface de rede
-    Address get_self_mac_address(const char* interface_name);
+    //Address get_self_mac_address(const char* interface_name); // foi para raw_socket_engine
 };
 
 #endif // NIC_HPP
