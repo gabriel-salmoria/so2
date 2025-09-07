@@ -6,18 +6,20 @@
 
 // --- Construtor e Destrutor ---
 
-NIC::NIC(Engine* engine, const Address& mac_address)
-    // A lista de inicialização de membros 
+NIC::NIC(Engine* engine)
+    // A lista de inicialização de membros
     // Inicializa os membros da classe antes do corpo do construtor ser executado.
-    : _mac_address(mac_address),
+    :
       _receive_thread(),
       _running(true),
       _engine(engine)
 {
 
     if (!engine) {
-        throw std::invalid_argument("ENgine cannot be null");
+        throw std::invalid_argument("Engine cannot be null");
     }
+    _mac_address = get_self_mac_address("eth0");
+
     // Obtém o endereço MAC da própria interface e o armazena.
     //_mac_address = get_self_mac_address("eth0");
 
@@ -64,7 +66,7 @@ void NIC::receive_thread_loop() {
             // 3. Define o tamanho lógico do buffer para o número de bytes realmente lidos.
             buf->size(bytes_read);
 
-            // 4. Inspeciona o frame para descobrir o número do protocolo 
+            // 4. Inspeciona o frame para descobrir o número do protocolo
             Ethernet::Frame* frame = buf->data();
             Protocol_Number proto = ntohs(frame->protocol);
 
@@ -184,6 +186,36 @@ int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int m
     (void)src; (void)prot; (void)data; (void)max_size; // Evita warnings de "unused parameter"
     std::cerr << "NIC::receive(Address&, ...) is not supported in the observer model." << std::endl;
     return -1;
+}
+
+
+// let the mac be here for now, will still be used for the engine rn.
+NIC::Address NIC::get_self_mac_address(const char* interface_name) {
+    char path[256];
+    snprintf(path, sizeof(path), "/sys/class/net/%s/address", interface_name);
+
+    FILE* f = fopen(path, "r");
+    if (!f) {
+        perror("NIC Error: Nao foi possivel abrir o arquivo de MAC address");
+        throw std::runtime_error("Falha ao abrir o arquivo de endereço MAC.");
+    }
+
+    unsigned int mac_parts[6];
+    NIC::Address self_address;
+
+    if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x",
+               &mac_parts[0], &mac_parts[1], &mac_parts[2],
+               &mac_parts[3], &mac_parts[4], &mac_parts[5]) == 6) {
+        for (int i = 0; i < 6; ++i) {
+            self_address.bytes[i] = static_cast<uint8_t>(mac_parts[i]);
+        }
+    } else {
+        fclose(f);
+        throw std::runtime_error("Falha ao ler o endereço MAC do arquivo.");
+    }
+
+    fclose(f);
+    return self_address;
 }
 
 

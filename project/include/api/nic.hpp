@@ -34,25 +34,31 @@ private:
     // --- Membros do Pool de Buffers ---
     // O numero total de buffers que podem ser alocados, definido no Traits.hpp
     static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS;
+
     // Um espaco de tamanho fixo na memória para guardar os frames ethernet crus
     Ethernet::Frame _frame_memory[NUM_BUFFERS];
+
     // Uma lista de tamanho fixo para guardar os objetos wrappers de Buffer
     Buffer _buffer_wrappers[NUM_BUFFERS];
+
     // Uma fila para guardar os ponteiros para os buffers livres no momento
     std::queue<Buffer*> _free_buffers;
+
     // Um mutex para controlar a região crítica (o acesso ao pool de buffers)
     std::mutex _pool_mutex;
 
     // --- Membros Principais ---
     Address _mac_address; // Endereço MAC da própria NIC, lido uma vez na inicialização
+
     // A thread dedicada que ficará escutando por pacotes da Engine em background
     std::thread _receive_thread;
+
     // Flag para controlar o ciclo de vida da thread de recebimento
     bool _running = true;
     Engine* _engine;
 
 public:
-    NIC(Engine* engine, const Address& mac_address);
+    NIC(Engine* engine);
     ~NIC();
 
     // Aloca um buffer para receber/enviar mensagens
@@ -89,7 +95,7 @@ private:
     // A função que executa em loop na thread dedicada de recebimento (_receive_thread)
     void receive_thread_loop();
     // Função auxiliar para obter o endereço MAC da própria interface de rede
-    //Address get_self_mac_address(const char* interface_name); // foi para raw_socket_engine
+    Address get_self_mac_address(const char* interface_name);
 };
 
 #endif // NIC_HPP

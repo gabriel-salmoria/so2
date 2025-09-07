@@ -1,4 +1,5 @@
 #include "api/shared_memory_engine.hpp"
+#include <iostream>
 
 // A lógica de inicialização do socket agora é da RawSocketEngine
 SharedMemoryEngine::SharedMemoryEngine() {
@@ -20,7 +21,6 @@ int SharedMemoryEngine::send(const void* data, unsigned int size) {
 }
 
 int SharedMemoryEngine::receive(void* data, unsigned int size) {
-    memset(data, 0, size);
 
     int bytes_read = 10;
 

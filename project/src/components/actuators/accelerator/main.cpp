@@ -1,13 +1,15 @@
 #include "Accelerator.hpp"
 #include "api/nic.hpp"
+#include "api/raw_socket_engine.hpp"
 #include "api/rt_csvp.hpp"
 #include <future>
 
 int main() {
     try {
-        NIC nic;
+        RawSocketEngine engine;
+        NIC nic(&engine);
         RT_CSVP channel(&nic);
-        
+
         const RT_CSVP::Port ACTUATOR_PORT = 3001;
         RT_CSVP::Address actuator_address(nic.address(), ACTUATOR_PORT);
         Communicator<RT_CSVP> comm(&channel, actuator_address);

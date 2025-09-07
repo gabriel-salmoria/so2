@@ -15,10 +15,7 @@ public:
 private:
     int _socket_fd;
     int _interface_index;
-    
-    // agora o get_self_mac_address é um método privado da Engine, pois é
-    // a Engine que precisa saber os detalhes da interface de rede.
-    NIC::Address get_self_mac_address(const char* interface_name);
+
 };
 
 #endif // RAW_SOCKET_ENGINE_HPP

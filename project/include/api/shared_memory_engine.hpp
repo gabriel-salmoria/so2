@@ -2,7 +2,6 @@
 #define SHARED_MEMORY_ENGINE_HPP
 
 #include "engine.hpp"
-#include "nic.hpp"
 
 class SharedMemoryEngine : public Engine {
 public:

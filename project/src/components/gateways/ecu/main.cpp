@@ -1,3 +1,4 @@
+#include "api/raw_socket_engine.hpp"
 #include "ecu.hpp"
 #include "api/nic.hpp"
 #include "api/rt_csvp.hpp"
@@ -8,7 +9,8 @@ int main() {
 
     try {
         // 1. Inicializa as camadas singleton da pilha de rede
-        NIC nic;
+        RawSocketEngine engine;
+        NIC nic(&engine);
         RT_CSVP channel(&nic);
 
         // 2. Define o endereço e cria o Communicator para este componente

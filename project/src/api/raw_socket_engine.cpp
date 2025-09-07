@@ -84,33 +84,3 @@ int RawSocketEngine::receive(void* data, unsigned int size) {
     }
     return bytes_read;
 }
-
-// O método get_self_mac_address agora pertence à RawSocketEngine, pois ela é a
-// camada que interage com os detalhes da interface de rede.
-NIC::Address RawSocketEngine::get_self_mac_address(const char* interface_name) {
-    char path[256];
-    snprintf(path, sizeof(path), "/sys/class/net/%s/address", interface_name);
-
-    FILE* f = fopen(path, "r");
-    if (!f) {
-        perror("NIC Error: Nao foi possivel abrir o arquivo de MAC address");
-        throw std::runtime_error("Falha ao abrir o arquivo de endereço MAC.");
-    }
-
-    unsigned int mac_parts[6];
-    NIC::Address self_address;
-
-    if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x",
-               &mac_parts[0], &mac_parts[1], &mac_parts[2],
-               &mac_parts[3], &mac_parts[4], &mac_parts[5]) == 6) {
-        for (int i = 0; i < 6; ++i) {
-            self_address.bytes[i] = static_cast<uint8_t>(mac_parts[i]);
-        }
-    } else {
-        fclose(f);
-        throw std::runtime_error("Falha ao ler o endereço MAC do arquivo.");
-    }
-
-    fclose(f);
-    return self_address;
-}

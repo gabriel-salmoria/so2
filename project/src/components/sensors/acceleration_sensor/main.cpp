@@ -1,13 +1,15 @@
 #include "AccelerationSensor.hpp"
 #include "api/nic.hpp"
+#include "api/raw_socket_engine.hpp"
 #include "api/rt_csvp.hpp"
 #include <future>
 
 int main() {
     try {
-        NIC nic;
+        RawSocketEngine engine;
+        NIC nic(&engine);
         RT_CSVP channel(&nic);
-        
+
         const RT_CSVP::Port SENSOR_PORT = 2002;
         RT_CSVP::Address sensor_address(nic.address(), SENSOR_PORT);
         Communicator<RT_CSVP> comm(&channel, sensor_address);
