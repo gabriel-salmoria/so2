@@ -1,76 +1,81 @@
 include project.config
 
-# --- Compiler and Flags ---
-CXX = riscv64-linux-gnu-g++
-CXXFLAGS = -std=c++17 -MMD -MP -static #-Wall -Wextra -Wpedantic
-LDFLAGS = -static
+CXX       = riscv64-linux-gnu-g++
+CXXFLAGS  = -std=c++17 -MMD -MP -static -I$(INCLUDE_DIR)
+LDFLAGS   = -static
+AR        = riscv64-linux-gnu-ar
 
-# --- Project Structure ---
 ROOT_DIR    = project
 SRC_DIR     = $(ROOT_DIR)/src
 INCLUDE_DIR = $(ROOT_DIR)/include
 TARGET_DIR  = target
 
-CXXFLAGS += -I$(INCLUDE_DIR)
-MAKEFLAGS += --silent
+MAKEFLAGS  += --silent
 
-# --- Source File Discovery ---
-# Find all main.cpp files: src/components/{type}/{name}/main.cpp
-COMPONENT_MAINS = $(wildcard $(SRC_DIR)/components/*/*/main.cpp)
+# --- Source discovery ---
+COMPONENT_MAINS   = $(wildcard $(SRC_DIR)/components/*/*/main.cpp)
+COMMON_SOURCES    = $(filter-out $(COMPONENT_MAINS),$(wildcard $(SRC_DIR)/**/*.cpp))
 
-# Find all component source files (excluding main.cpp): src/components/{type}/{name}/*.cpp
-COMPONENT_SOURCES = $(filter-out $(COMPONENT_MAINS),$(wildcard $(SRC_DIR)/components/*/*/*.cpp))
+COMMON_OBJS       = $(patsubst $(SRC_DIR)/%.cpp,$(TARGET_DIR)/%.o,$(COMMON_SOURCES))
+COMMON_LIB        = $(TARGET_DIR)/libcommon.a
 
-# Find all common source files (API files)
-COMMON_SOURCES = $(shell find $(SRC_DIR) -name "*.cpp" -not -path "$(SRC_DIR)/components/*")
+COMPONENT_BINS    = $(patsubst $(SRC_DIR)/components/%/main.cpp,$(TARGET_DIR)/components/%/main,$(COMPONENT_MAINS))
 
-# Generate output binary targets: target/components/{type}/{name}/main
-COMPONENT_BINS = $(patsubst $(SRC_DIR)/components/%/main.cpp,$(TARGET_DIR)/components/%/main,$(COMPONENT_MAINS))
+# Map each component dir to its non-main cpp files
+define component_objs
+$1_OBJS := $(patsubst $(SRC_DIR)/%.cpp,$(TARGET_DIR)/%.o,$(filter-out $1/main.cpp,$(wildcard $1/*.cpp)))
+endef
 
-# --- Build Rules ---
+$(foreach compdir,$(sort $(dir $(COMPONENT_MAINS))),$(eval $(call component_objs,$(compdir))))
+
+# --- Build rules ---
 .PHONY: all clean
 
-all: $(COMPONENT_BINS)
+all: $(COMMON_LIB) $(COMPONENT_BINS)
 	@echo "==> Build complete!"
 	@scripts/execute $(DEF_MACHINES_NUMBER)
 	@python3 analysis.py
 
-# --- Define the rules for specific components ---
+# Common library
+$(COMMON_LIB): $(COMMON_OBJS)
+	@mkdir -p $(dir $@)
+	@$(AR) rcs $@ $^
 
-# Rule for actuators/accelerator
-$(TARGET_DIR)/components/actuators/accelerator/main: $(SRC_DIR)/components/actuators/accelerator/main.cpp $(SRC_DIR)/components/actuators/accelerator/Accelerator.cpp $(COMMON_SOURCES)
+# Compile cpp -> o
+$(TARGET_DIR)/%.o: $(SRC_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	@$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# Component binaries (explicit dependencies)
+$(TARGET_DIR)/components/actuators/accelerator/main: $(SRC_DIR)/components/actuators/accelerator/main.cpp $(TARGET_DIR)/components/actuators/accelerator/Accelerator.o $(COMMON_LIB)
 	@echo "Building: components/actuators/accelerator"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-# Rule for actuators/brake
-$(TARGET_DIR)/components/actuators/brake/main: $(SRC_DIR)/components/actuators/brake/main.cpp $(SRC_DIR)/components/actuators/brake/Brake.cpp $(COMMON_SOURCES)
+$(TARGET_DIR)/components/actuators/brake/main: $(SRC_DIR)/components/actuators/brake/main.cpp $(TARGET_DIR)/components/actuators/brake/Brake.o $(COMMON_LIB)
 	@echo "Building: components/actuators/brake"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-# Rule for gateways/ecu
-$(TARGET_DIR)/components/gateways/ecu/main: $(SRC_DIR)/components/gateways/ecu/main.cpp $(SRC_DIR)/components/gateways/ecu/ecu.cpp $(COMMON_SOURCES)
+$(TARGET_DIR)/components/gateways/ecu/main: $(SRC_DIR)/components/gateways/ecu/main.cpp $(TARGET_DIR)/components/gateways/ecu/ecu.o $(COMMON_LIB)
 	@echo "Building: components/gateways/ecu"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-# Rule for sensors/acceleration_sensor
-$(TARGET_DIR)/components/sensors/acceleration_sensor/main: $(SRC_DIR)/components/sensors/acceleration_sensor/main.cpp $(SRC_DIR)/components/sensors/acceleration_sensor/AccelerationSensor.cpp $(COMMON_SOURCES)
+$(TARGET_DIR)/components/sensors/acceleration_sensor/main: $(SRC_DIR)/components/sensors/acceleration_sensor/main.cpp $(TARGET_DIR)/components/sensors/acceleration_sensor/AccelerationSensor.o $(COMMON_LIB)
 	@echo "Building: components/sensors/acceleration_sensor"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-# Rule for sensors/speed_sensor
-$(TARGET_DIR)/components/sensors/speed_sensor/main: $(SRC_DIR)/components/sensors/speed_sensor/main.cpp $(SRC_DIR)/components/sensors/speed_sensor/SpeedSensor.cpp $(COMMON_SOURCES)
+$(TARGET_DIR)/components/sensors/speed_sensor/main: $(SRC_DIR)/components/sensors/speed_sensor/main.cpp $(TARGET_DIR)/components/sensors/speed_sensor/SpeedSensor.o $(COMMON_LIB)
 	@echo "Building: components/sensors/speed_sensor"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-# Clean target
+# Clean
 clean:
 	@echo "CLEAN"
 	@rm -rf $(TARGET_DIR)
 
-# Include dependency files
--include $(shell find $(TARGET_DIR) -name "*.d" 2>/dev/null)
+# Include dependencies
+-include $(wildcard $(TARGET_DIR)/**/*.d)
