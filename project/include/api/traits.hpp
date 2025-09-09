@@ -23,6 +23,8 @@ template<>
 struct Traits<RT_CSVP> {
     // Define o número de protocolo Ethernet que a NIC deve escutar
     static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::RT_CSVP;
+    static const unsigned int MTU = 1500;
+
 };
 
 
