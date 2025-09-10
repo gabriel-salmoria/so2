@@ -66,6 +66,9 @@ struct ConsumerMailbox {
  * @brief A estrutura completa que representa todo o segmento de memória partilhada.
  */
 struct SharedMemoryLayout {
+
+    // Barreira para os componentes esperarem o gateway inicaiar a memoria compartilhada
+    sem_t init_barrier;
     // --- O "Armazém" de Dados ---
     // O pool de buffers onde os dados das mensagens realmente vivem.
     DataBuffer buffer_pool[SHM_BUFFER_POOL_SIZE];

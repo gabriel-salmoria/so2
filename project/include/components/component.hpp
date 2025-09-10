@@ -46,4 +46,5 @@ protected:
     std::string _type;
     Communicator<Protocol>* _communicator;
     bool _active;
+    bool isGateway = false;
 };
