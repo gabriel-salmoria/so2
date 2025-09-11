@@ -2,88 +2,126 @@
 
 #include <atomic>
 #include <cstdint>
-#include <pthread.h> // Para o mutex partilhado entre processos
-#include <semaphore.h> // Para os semáforos partilhados entre processos
+#include <pthread.h> // For the mutex shared between processes
+#include <semaphore.h> // For the semaphores shared between processes
 
-#include "traits.hpp" // Para aceder ao MTU
+#include "traits.hpp" // To access the MTU
 
-// --- Constantes Configuráveis ---
+// --- Configurable Constants ---
 
-// O número máximo de componentes/processos que podem existir no sistema.
-// Isto define o número de "caixas de correio".
+// The maximum number of components/processes that can exist in the system.
+// This defines the number of "mailboxes".
 constexpr int MAX_COMPONENTS = 32;
 
-// O número total de buffers de dados no "armazém" partilhado.
-// Este é o número máximo de mensagens "em trânsito" no sistema.
+// The total number of data buffers in the shared "warehouse".
+// This is the maximum number of "in-flight" messages in the system.
 constexpr int SHM_BUFFER_POOL_SIZE = 256;
 
-// A capacidade de cada caixa de correio individual (quantas notificações pode conter).
+// The capacity of each individual mailbox (how many notifications it can hold).
 constexpr int MAILBOX_CAPACITY = 64;
 
 
-// --- Estruturas da Memória Partilhada ---
+// --- Shared Memory Structures ---
 
 /**
- * @brief Representa um único buffer de dados no "armazém".
- * Contém o payload real da mensagem e a sua informação de controlo.
+ * @brief Represents a single data buffer in the "warehouse".
+ * Contains the actual message payload and its control information.
  */
 struct DataBuffer {
-    // Contador de referências atómico. É decrementado por cada consumidor.
-    // O último a decrementar (para zero) liberta este buffer.
+    // Atomic reference counter. It is decremented by each consumer.
+    // The last one to decrement (to zero) frees this buffer.
     std::atomic<int32_t> ref_count;
 
-    // O ID do componente que originou a mensagem (para respostas).
-    uint32_t origin_component_id;
+    // The ID of the component that originated the message (for replies).
+    uint8_t port;
 
-    // O payload da mensagem. A mensagem é escrita aqui APENAS UMA VEZ.
+    // type of the data written (smart data stuff).
+    uint8_t data_type;
+
+    // The message payload. The message is written here ONLY ONCE.
     unsigned char payload[Traits<RT_CSVP>::MTU];
 };
 
 /**
- * @brief Representa a "caixa de correio" individual de cada componente.
- * É uma fila circular que armazena APENAS índices para os DataBuffers.
+ * @brief Represents the individual "mailbox" of each component.
+ * It is a circular queue that stores ONLY indices to the DataBuffers.
  */
 struct ConsumerMailbox {
-    // Semáforo para notificar o consumidor de que há novas mensagens para ele.
-    // O consumidor fica bloqueado em `sem_wait()` neste semáforo.
+    // Semaphore to notify the consumer that there are new messages for them.
+    // The consumer is blocked on `sem_wait()` on this semaphore.
     sem_t items_available;
 
-    // Semáforo para controlo de fluxo (back-pressure).
-    // O Gateway fica bloqueado aqui se a caixa de correio estiver cheia.
+    // Semaphore for flow control (back-pressure).
+    // The Gateway is blocked here if the mailbox is full.
     sem_t slots_available;
 
-    // `head`: Onde o Gateway escreve o próximo índice. Modificado apenas pelo Gateway.
-    // `tail`: De onde o Consumidor lê o próximo índice. Modificado apenas pelo Consumidor.
-    // `volatile` impede otimizações do compilador que poderiam quebrar a lógica concorrente.
-    volatile uint32_t head;
-    volatile uint32_t tail;
+    // `head`: Where the Gateway writes the next index. Modified only by the Gateway.
+    uint32_t head;
 
-    // A fila em si, que contém os índices para o buffer_pool.
+    // `tail`: Where the Consumer reads the next index. Modified only by the Consumer.
+    uint32_t tail;
+
+    // The queue itself, which contains the indices to the buffer_pool.
     uint32_t buffer_indices[MAILBOX_CAPACITY];
 };
 
+
 /**
- * @brief A estrutura completa que representa todo o segmento de memória partilhada.
+ * @brief Gateway Request definition. It is used by components to notify the gateway of requests.
+ * Each request contains a message type and a buffer index (will be negative if not necessary)
+ */
+struct GatewayRequest {
+    uint8_t message_type;
+    uint32_t buffer_index;
+};
+
+
+/**
+ * @brief Gateway's mailbox structure.  It holds requests from components.
+ * Each request is a GatewayRequest struct :
+ */
+struct GatewayMailbox {
+    // Semaphore to notify the gateway that there are requests
+    // Gateway sleeps here if there are no requests
+    sem_t request_receiver;
+
+    // Semaphore for flow control.
+    // Components sleep here to send messages.
+    sem_t request_sender;
+
+    volatile uint32_t head;
+    volatile uint32_t tail;
+
+    GatewayRequest buffer_indices[MAILBOX_CAPACITY];
+};
+
+/**
+ * @brief The complete structure representing the entire shared memory segment.
  */
 struct SharedMemoryLayout {
 
-    // Barreira para os componentes esperarem o gateway inicaiar a memoria compartilhada
+    // Barrier for components to wait for the gateway to initialize the shared memory.
     sem_t init_barrier;
-    // --- O "Armazém" de Dados ---
-    // O pool de buffers onde os dados das mensagens realmente vivem.
+
+    // Barrier for components to register, before getting a port and starting normal operation.
+    sem_t registration_barrier;
+
+    // Gateway's mailbox, to receive requests from components.
+    GatewayMailbox gateway_mailbox;
+
+    // The buffer pool where the message data actually lives.
     DataBuffer buffer_pool[SHM_BUFFER_POOL_SIZE];
 
-    // --- A Gestão de Buffers Livres ---
-    // Um mutex para proteger o acesso à lista de buffers livres.
-    // Precisa de ser inicializado como partilhado entre processos.
+
+    // A mutex to protect access to the free buffer list.
+    // Needs to be initialized as shared between processes.
     pthread_mutex_t free_list_mutex;
 
-    // Uma fila circular simples para os índices dos buffers livres.
+    // A simple circular queue for the indices of the free buffers.
     volatile uint32_t free_list_head;
     volatile uint32_t free_list_tail;
     uint32_t free_list_indices[SHM_BUFFER_POOL_SIZE];
 
-    // --- As "Caixas de Correio" ---
-    // Um array de mailboxes, uma para cada componente potencial no sistema.
+    // An array of mailboxes, one for each potential component in the system.
     ConsumerMailbox mailboxes[MAX_COMPONENTS];
 };
