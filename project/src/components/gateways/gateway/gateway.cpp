@@ -140,6 +140,5 @@ void Gateway::initialize() {
     while (true){
         sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
         checkMailbox();
-        sem_post(&this->shm_layout->gateway_mailbox.gateway_semaphore);
     }
 }

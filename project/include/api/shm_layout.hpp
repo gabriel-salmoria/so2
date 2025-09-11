@@ -162,6 +162,8 @@ struct GatewayMailbox {
         this->head = (this->head + 1) % MAILBOX_CAPACITY;
         pthread_mutex_unlock(&this->mailbox_mutex);
 
+        sem_post(&this->gateway_semaphore);
+
     }
 
     GatewayRequest getRequest() {
