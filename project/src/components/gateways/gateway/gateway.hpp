@@ -10,9 +10,6 @@
 
 class Gateway : public Component<RT_CSVP> {
 
-    typedef int DataType;
-    typedef int Port;
-
 public:
 
     Gateway(int gateway_id, Communicator<RT_CSVP>* comm);
