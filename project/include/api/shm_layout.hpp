@@ -35,6 +35,7 @@ constexpr int MAILBOX_CAPACITY = 64;
 using Port = uint8_t;
 using DataType = uint8_t;
 using BufferPos = uint32_t;
+using MessageType = uint8_t;
 
 
 // --- Shared Memory Structures ---
@@ -114,7 +115,7 @@ struct ConsumerMailbox {
  * Each request contains a message type and a buffer index (will be negative if not necessary)
  */
 struct GatewayRequest {
-    uint8_t message_type;
+    MessageType message_type;
     BufferPos buffer_index;
 };
 
@@ -254,6 +255,73 @@ struct SharedMemoryLayout {
         }
     }
 
+    void answerRegistration(Port port) {
+        this->registration_space.registration_port = port;
+
+        sem_post(&this->registration_space.registration_barrier);
+        sem_wait(&this->registration_space.confirmation_barrier);
+    }
+
+    // =========================================================
+    // Control messages - Component side
+    // =========================================================
+
+    Port sendRegistration() {
+        GatewayRequest req = {MESSAGE_TYPE_REGISTER, 0};
+
+        this->gateway_mailbox.sendRequest(req);
+
+        sem_wait(&this->registration_space.registration_barrier);
+        Port assigned_port = this->registration_space.registration_port;
+        sem_post(&this->registration_space.confirmation_barrier);
+
+        return assigned_port;
+    }
+
+    void sendUnregistration(Port component_port) {
+        BufferPos buffer_index = this->getBuffer();
+
+        this->buffer_pool[buffer_index].ref_count.store(1);
+        this->buffer_pool[buffer_index].phys_port = 0;
+        this->buffer_pool[buffer_index].port = component_port;
+        this->buffer_pool[buffer_index].data_type = 0;
+
+        GatewayRequest req = {MESSAGE_TYPE_UNREGISTER, buffer_index};
+
+        this->gateway_mailbox.sendRequest(req);
+    }
+
+    void sendSubscribe(Port component_port, DataType data_type) {
+        BufferPos buffer_index = this->getBuffer();
+
+        this->buffer_pool[buffer_index].ref_count.store(1);
+        this->buffer_pool[buffer_index].phys_port = 0;
+        this->buffer_pool[buffer_index].port = component_port;
+        this->buffer_pool[buffer_index].data_type = data_type;
+
+        GatewayRequest req = {MESSAGE_TYPE_SUBSCRIBE, buffer_index};
+
+        this->gateway_mailbox.sendRequest(req);
+    }
+
+    void sendUnsubscribe(Port component_port, DataType data_type) {
+        BufferPos buffer_index = this->getBuffer();
+
+        this->buffer_pool[buffer_index].ref_count.store(1);
+        this->buffer_pool[buffer_index].phys_port = 0;
+        this->buffer_pool[buffer_index].port = component_port;
+        this->buffer_pool[buffer_index].data_type = data_type;
+
+        GatewayRequest req = {MESSAGE_TYPE_UNSUBSCRIBE, buffer_index};
+
+        this->gateway_mailbox.sendRequest(req);
+    }
+
+
+    // =========================================================
+    // Message manipulation - Component side
+    // =========================================================
+
     BufferPos getBuffer() {
         sem_wait(&this->buffer_pool_slots);
 
@@ -283,25 +351,6 @@ struct SharedMemoryLayout {
             pthread_mutex_unlock(&this->free_list_mutex);
             sem_post(&this->buffer_pool_slots);
         }
-    }
-
-    Port getRegistration() {
-        GatewayRequest req = {MESSAGE_TYPE_REGISTER, 0};
-
-        this->gateway_mailbox.sendRequest(req);
-
-        sem_wait(&this->registration_space.registration_barrier);
-        Port assigned_port = this->registration_space.registration_port;
-        sem_post(&this->registration_space.confirmation_barrier);
-
-        return assigned_port;
-    }
-
-    void answerRegistration(Port port) {
-        this->registration_space.registration_port = port;
-
-        sem_post(&this->registration_space.registration_barrier);
-        sem_wait(&this->registration_space.confirmation_barrier);
     }
 
     void sendMessage(BufferPos buffer_index) {
