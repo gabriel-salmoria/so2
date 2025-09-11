@@ -5,6 +5,7 @@
 #include <pthread.h> // For the mutex shared between processes
 #include <semaphore.h> // For the semaphores shared between processes
 
+#include "buffer.hpp"
 #include "traits.hpp" // To access the MTU
 
 // --- Configurable Constants ---
@@ -21,6 +22,21 @@ constexpr int SHM_BUFFER_POOL_SIZE = 256;
 constexpr int MAILBOX_CAPACITY = 64;
 
 
+
+#define MESSAGE_TYPE_REGISTER           0
+#define MESSAGE_TYPE_UNREGISTER         1
+
+#define MESSAGE_TYPE_SUBSCRIBE          2
+#define MESSAGE_TYPE_UNSUBSCRIBE        3
+
+#define MESSAGE_TYPE_SEND               4
+
+
+using Port = uint8_t;
+using DataType = uint8_t;
+using BufferPos = uint32_t;
+
+
 // --- Shared Memory Structures ---
 
 /**
@@ -32,14 +48,20 @@ struct DataBuffer {
     // The last one to decrement (to zero) frees this buffer.
     std::atomic<int32_t> ref_count;
 
+    // The physical port that this message should be sent to.
+    // set to zero if not used (internal message).
+    Port phys_port;
+
     // The ID of the component that originated the message (for replies).
-    uint8_t port;
+    Port port;
 
     // type of the data written (smart data stuff).
-    uint8_t data_type;
+    DataType data_type;
 
     // The message payload. The message is written here ONLY ONCE.
     unsigned char payload[Traits<RT_CSVP>::MTU];
+
+    DataBuffer() = default;
 };
 
 /**
@@ -56,13 +78,34 @@ struct ConsumerMailbox {
     sem_t slots_available;
 
     // `head`: Where the Gateway writes the next index. Modified only by the Gateway.
-    uint32_t head;
+    BufferPos head;
 
     // `tail`: Where the Consumer reads the next index. Modified only by the Consumer.
-    uint32_t tail;
+    BufferPos tail;
 
     // The queue itself, which contains the indices to the buffer_pool.
-    uint32_t buffer_indices[MAILBOX_CAPACITY];
+    BufferPos buffer_indices[MAILBOX_CAPACITY];
+
+    ConsumerMailbox() : head(0), tail(0) {
+        sem_init(&items_available, 1, 0);
+        sem_init(&slots_available, 1, 0);
+    }
+
+    void sendMessage(BufferPos index) {
+        sem_wait(&this->slots_available);
+        this->buffer_indices[this->head] = index;
+        this->head = (this->head + 1) % MAILBOX_CAPACITY;
+        sem_post(&this->items_available);
+    }
+
+    BufferPos getMessage() {
+        sem_wait(&this->items_available);
+        BufferPos index = this->buffer_indices[this->tail];
+        this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
+        sem_post(&this->slots_available);
+
+        return index;
+    }
 };
 
 
@@ -72,7 +115,7 @@ struct ConsumerMailbox {
  */
 struct GatewayRequest {
     uint8_t message_type;
-    uint32_t buffer_index;
+    BufferPos buffer_index;
 };
 
 
@@ -81,18 +124,74 @@ struct GatewayRequest {
  * Each request is a GatewayRequest struct :
  */
 struct GatewayMailbox {
+
     // Semaphore to notify the gateway that there are requests
     // Gateway sleeps here if there are no requests
-    sem_t request_receiver;
+    sem_t gateway_semaphore;
 
-    // Semaphore for flow control.
-    // Components sleep here to send messages.
-    sem_t request_sender;
+    // if there are no slots available, the component sleeps here.
+    sem_t slots_available;
 
-    volatile uint32_t head;
-    volatile uint32_t tail;
+    // avoid racing conditions between a component and the gateway.
+    pthread_mutex_t mailbox_mutex;
+
+    BufferPos head;
+    BufferPos tail;
 
     GatewayRequest buffer_indices[MAILBOX_CAPACITY];
+
+
+    GatewayMailbox() : head(0), tail(0) {
+
+        pthread_mutexattr_t attr;
+        pthread_mutexattr_init(&attr);
+        pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
+        pthread_mutex_init(&mailbox_mutex, &attr);
+        pthread_mutexattr_destroy(&attr);
+
+        sem_init(&gateway_semaphore, 1, 0);
+        sem_init(&slots_available, 1, MAILBOX_CAPACITY-1);
+    }
+
+    void sendRequest(GatewayRequest req) {
+        sem_wait(&this->slots_available);
+
+        pthread_mutex_lock(&this->mailbox_mutex);
+        this->buffer_indices[this->head] = req;
+        this->head = (this->head + 1) % MAILBOX_CAPACITY;
+        pthread_mutex_unlock(&this->mailbox_mutex);
+
+    }
+
+    GatewayRequest getRequest() {
+        pthread_mutex_lock(&this->mailbox_mutex);
+        GatewayRequest req = this->buffer_indices[this->tail];
+        this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
+        pthread_mutex_unlock(&this->mailbox_mutex);
+
+        sem_post(&this->slots_available);
+
+        return req;
+    }
+};
+
+struct RegistrationSpace {
+    // Barrier for components to register, before getting a port and starting normal operation.
+    sem_t registration_barrier;
+
+    // the place that the gateway writes after registrating a component
+    Port registration_port;
+
+    // gateway sleeps here until the component reads the port assigned to it.
+    sem_t confirmation_barrier;
+
+    RegistrationSpace() {
+        sem_init(&this->registration_barrier, 1, 0);
+        sem_init(&this->confirmation_barrier, 1, 0);
+        this->registration_port = 0;
+    };
+
+
 };
 
 /**
@@ -100,11 +199,7 @@ struct GatewayMailbox {
  */
 struct SharedMemoryLayout {
 
-    // Barrier for components to wait for the gateway to initialize the shared memory.
-    sem_t init_barrier;
-
-    // Barrier for components to register, before getting a port and starting normal operation.
-    sem_t registration_barrier;
+    RegistrationSpace registration_space;
 
     // Gateway's mailbox, to receive requests from components.
     GatewayMailbox gateway_mailbox;
@@ -112,16 +207,106 @@ struct SharedMemoryLayout {
     // The buffer pool where the message data actually lives.
     DataBuffer buffer_pool[SHM_BUFFER_POOL_SIZE];
 
+    // Semaphore to count how many buffers are available in the pool.
+    sem_t buffer_pool_slots;
 
     // A mutex to protect access to the free buffer list.
     // Needs to be initialized as shared between processes.
     pthread_mutex_t free_list_mutex;
 
     // A simple circular queue for the indices of the free buffers.
-    volatile uint32_t free_list_head;
-    volatile uint32_t free_list_tail;
-    uint32_t free_list_indices[SHM_BUFFER_POOL_SIZE];
+    BufferPos free_list_head;
+    BufferPos free_list_tail;
+
+    BufferPos free_list_indices[SHM_BUFFER_POOL_SIZE];
 
     // An array of mailboxes, one for each potential component in the system.
     ConsumerMailbox mailboxes[MAX_COMPONENTS];
+
+
+    // initializer of the variables defined.
+    SharedMemoryLayout() {
+        this->registration_space = RegistrationSpace();
+
+        this->gateway_mailbox = GatewayMailbox();
+
+        for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
+            new (&this->buffer_pool[i]) DataBuffer();
+        }
+
+        pthread_mutexattr_t attr;
+        pthread_mutexattr_init(&attr);
+        pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED); // allows sharing across processes
+
+        pthread_mutex_init(&this->free_list_mutex, &attr);
+        pthread_mutexattr_destroy(&attr);
+
+
+        this->free_list_head = 0;
+        this->free_list_tail = 0;
+
+        for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
+            this->free_list_indices[i] = i;
+        }
+
+        for (int i = 0; i < MAX_COMPONENTS; i++) {
+            new (&this->mailboxes[i]) ConsumerMailbox();
+        }
+    }
+
+    BufferPos getBuffer() {
+        sem_wait(&this->buffer_pool_slots);
+
+        pthread_mutex_lock(&this->free_list_mutex);
+
+        uint32_t index = this->free_list_indices[this->free_list_tail];
+        this->free_list_tail = (this->free_list_tail + 1) % SHM_BUFFER_POOL_SIZE;
+
+        pthread_mutex_unlock(&this->free_list_mutex);
+        return index;
+    }
+
+    void readBuffer(DataBuffer &buffer, BufferPos pos) {
+        buffer.phys_port    = this->buffer_pool[pos].phys_port;
+        buffer.port         = this->buffer_pool[pos].port;
+        buffer.data_type    = this->buffer_pool[pos].data_type;
+
+        std::memcpy(buffer.payload, this->buffer_pool[pos].payload, sizeof(buffer.payload));
+
+        // decrements, if it was the last one, frees the buffer.
+        if (this->buffer_pool[pos].ref_count.fetch_sub(1) == 1) {
+            pthread_mutex_lock(&this->free_list_mutex);
+
+            this->free_list_indices[this->free_list_head] = pos;
+            this->free_list_head = (this->free_list_head + 1) % SHM_BUFFER_POOL_SIZE;
+
+            pthread_mutex_unlock(&this->free_list_mutex);
+            sem_post(&this->buffer_pool_slots);
+        }
+    }
+
+    Port getRegistration() {
+        GatewayRequest req = {MESSAGE_TYPE_REGISTER, 0};
+
+        this->gateway_mailbox.sendRequest(req);
+
+        sem_wait(&this->registration_space.registration_barrier);
+        Port assigned_port = this->registration_space.registration_port;
+        sem_post(&this->registration_space.confirmation_barrier);
+
+        return assigned_port;
+    }
+
+    void answerRegistration(Port port) {
+        this->registration_space.registration_port = port;
+
+        sem_post(&this->registration_space.registration_barrier);
+        sem_wait(&this->registration_space.confirmation_barrier);
+    }
+
+    void sendMessage(BufferPos buffer_index) {
+        GatewayRequest req = {MESSAGE_TYPE_SEND, buffer_index};
+
+        this->gateway_mailbox.sendRequest(req);
+    }
 };

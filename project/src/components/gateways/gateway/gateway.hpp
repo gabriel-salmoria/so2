@@ -16,7 +16,7 @@ class Gateway : public Component<Protocol> {
 
 public:
 
-    Gateway(int gateway_id, Communicator<Protocol>* comm) : Component<Protocol>(gateway_id, "GATEWAY", comm) {}
+    Gateway(int gateway_id, Communicator<Protocol>* comm);
 
 
     /**
@@ -63,6 +63,7 @@ public:
 
     int sendMessage(const Message& msg);
 
+
 protected:
     /**
     * @brief Tracks which component ports are currently in use in the system.
@@ -80,4 +81,10 @@ protected:
      * Accepts negative values.
      */
     std::map<Port, std::list<DataType>> subscriptions;
+
+
+    /**
+    * @brief A pointer of the shared memory layout structure.
+    */
+    SharedMemoryLayout* shm_layout;
 };

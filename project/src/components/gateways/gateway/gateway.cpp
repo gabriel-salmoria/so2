@@ -1,13 +1,18 @@
 #include "gateway.hpp"
 #include "api/shm_layout.hpp"
 
-#define MESSAGE_TYPE_REGISTER           0
-#define MESSAGE_TYPE_UNREGISTER         1
 
-#define MESSAGE_TYPE_SUBSCRIBE          2
-#define MESSAGE_TYPE_UNSUBSCRIBE        3
 
-#define MESSAGE_TYPE_SEND               4
+
+template<typename Protocol>
+Gateway<Protocol>::Gateway(int gateway_id, Communicator<Protocol>* comm) : Component<Protocol>(gateway_id, "GATEWAY", comm) {
+
+    if (!this->shm_layout) {
+        throw std::runtime_error("Gateway: Shared memory layout is null.");
+    }
+
+    new (this->shm_layout) SharedMemoryLayout();
+}
 
 template<typename Protocol>
 int Gateway<Protocol>::registerComponent() {
