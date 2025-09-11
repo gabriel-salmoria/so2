@@ -8,15 +8,19 @@
 #include "api/shm_layout.hpp"
 
 
-template<typename Protocol>
-class Gateway : public Component<Protocol> {
+class Gateway : public Component<RT_CSVP> {
 
     typedef int DataType;
     typedef int Port;
 
 public:
 
-    Gateway(int gateway_id, Communicator<Protocol>* comm);
+    Gateway(int gateway_id, Communicator<RT_CSVP>* comm);
+
+    void initialize() override;
+    void process() override;
+    void shutdown() override;
+    void handleMessage(const Message& msg) override;
 
 
     /**
@@ -46,7 +50,6 @@ public:
      */
     int registerConsumer(Port component_port, DataType dataType);
 
-
     /**
      * @brief Unregisters/removes a component as a consumer of a specific data type.
      *
@@ -56,12 +59,35 @@ public:
      */
     int unregisterConsumer(Port component_port, DataType dataType);
 
-
+    /**
+     * @brief Checks the mailbox for new messages or requests.
+     *
+     * @return 0 if success, -1 if error.
+     */
     int checkMailbox();
 
-    int handleMessage(const Message& msg);
+    /**
+     * @brief Handles an incoming message request from a component.
+     *
+     * @param req The GatewayRequest object containing the request details.
+     * @return 0 if success, -1 if error.
+     */
+    int handleMessageRequest(const GatewayRequest req);
 
+    /**
+     * @brief Sends a message to the appropriate component(s).
+     *
+     * @param msg The Message object to send.
+     * @return 0 if success, -1 if error.
+     */
     int sendMessage(const Message& msg);
+
+    /**
+     * @brief Main loop for the gateway, handling communication and events.
+     *
+     * @return 0 if success, -1 if error.
+     */
+    int gatewayLoop();
 
 
 protected:

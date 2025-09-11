@@ -1,21 +1,23 @@
+#include "api/rt_csvp.hpp"
 #include "gateway.hpp"
 #include "api/shm_layout.hpp"
+#include <semaphore.h>
 
 
 
 
-template<typename Protocol>
-Gateway<Protocol>::Gateway(int gateway_id, Communicator<Protocol>* comm) : Component<Protocol>(gateway_id, "GATEWAY", comm) {
+
+Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSVP>(gateway_id, "GATEWAY", comm) {
 
     if (!this->shm_layout) {
         throw std::runtime_error("Gateway: Shared memory layout is null.");
     }
 
     new (this->shm_layout) SharedMemoryLayout();
+    this->isGateway = true;
 }
 
-template<typename Protocol>
-int Gateway<Protocol>::registerComponent() {
+int Gateway::registerComponent() {
     for (int port = 0; port < MAX_COMPONENTS; port++) {
         if (!this->bitmap[port]) {
             this->bitmap[port] = true;
@@ -28,8 +30,7 @@ int Gateway<Protocol>::registerComponent() {
 }
 
 
-template<typename Protocol>
-int Gateway<Protocol>::unregisterComponent(Port component_port) {
+int Gateway::unregisterComponent(Port component_port) {
     bool isValidPort = (component_port >= 0 && component_port < MAX_COMPONENTS && this->bitmap[component_port]);
     if (!isValidPort) {
         int error_code = -1;
@@ -47,8 +48,7 @@ int Gateway<Protocol>::unregisterComponent(Port component_port) {
 }
 
 
-template<typename Protocol>
-int Gateway<Protocol>::registerConsumer(Port component_port, DataType dataType) {
+int Gateway::registerConsumer(Port component_port, DataType dataType) {
     this->subscriptions[component_port].push_back(dataType);
     this->consumers[dataType].push_back(component_port);
 
@@ -57,8 +57,7 @@ int Gateway<Protocol>::registerConsumer(Port component_port, DataType dataType) 
 }
 
 
-template<typename Protocol>
-int Gateway<Protocol>::unregisterConsumer(Port component_port, DataType dataType) {
+int Gateway::unregisterConsumer(Port component_port, DataType dataType) {
     bool isValidPort = (component_port >= 0 && component_port < MAX_COMPONENTS && this->bitmap[component_port]);
     if (!isValidPort) {
         int error_code = -1;
@@ -73,18 +72,74 @@ int Gateway<Protocol>::unregisterConsumer(Port component_port, DataType dataType
 }
 
 
-template<typename Protocol>
-int Gateway<Protocol>::checkMailbox() {
-    // gets the semaphore, checks the types of messages
+int Gateway::checkMailbox() {
+    GatewayRequest req = this->shm_layout->gateway_mailbox.getRequest();
+    switch (req.message_type) {
+
+        case MESSAGE_TYPE_REGISTER: {
+            return this->registerComponent();
+        }
+
+        case MESSAGE_TYPE_UNREGISTER: {
+            DataBuffer buffer;
+            this->shm_layout->readBuffer(buffer, req.buffer_index);
+            return this->unregisterComponent(buffer.port);
+        }
+
+        case MESSAGE_TYPE_SUBSCRIBE: {
+            DataBuffer buffer;
+            this->shm_layout->readBuffer(buffer, req.buffer_index);
+            return this->registerConsumer(buffer.port, buffer.data_type);
+        }
+
+        case MESSAGE_TYPE_UNSUBSCRIBE: {
+            DataBuffer buffer;
+            this->shm_layout->readBuffer(buffer, req.buffer_index);
+            return this->unregisterConsumer(buffer.port, buffer.data_type);
+        }
+
+        case MESSAGE_TYPE_SEND: {
+            return this->handleMessageRequest(req);
+        }
+
+        default: {
+            std::cerr << "[Gateway] Unknown request type: " << req.message_type << std::endl;
+            return -1;
+        }
+    }
+}
+
+int Gateway::handleMessageRequest(GatewayRequest req) {
+    DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
+
+    DataType data_type = buffer.data_type;
+
+    if (buffer.phys_port) {
+        // do something with physical port (not implemented (i think))
+        Message msg(&buffer, sizeof(buffer));
+        _communicator->send(&msg);
+    }
+
+    if (this->consumers.find(data_type) == this->consumers.end()) {
+        std::cerr << "[Gateway] No consumers for data type: " << (int)data_type << std::endl;
+        return -1;
+    }
+
+    buffer.ref_count.store(this->consumers[data_type].size());
+
+    for (Port consumer_port : this->consumers[data_type]) {
+        this->shm_layout->mailboxes[consumer_port].sendMessage(req.buffer_index);
+    }
+
+    return 0;
 }
 
 
-template<typename Protocol>
-int Gateway<Protocol>::handleMessage(const Message& msg) {
 
-}
-
-
-int sendMessage(const Message& msg) {
-
+void Gateway::initialize() {
+    while (true){
+        sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
+        checkMailbox();
+        sem_post(&this->shm_layout->gateway_mailbox.gateway_semaphore);
+    }
 }
