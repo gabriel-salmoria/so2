@@ -44,10 +44,19 @@ echo "[BOOT] ip interface is up"
 COMPONENTS_DIR=/src/components
 SIMULATION_TIME=20
 
-for bin in $(find "$COMPONENTS_DIR" -type f -executable -name "main"); do
-    echo "Launching $bin ..."
+
+# run the gateway first, let the memory be allocated and defined.
+./$COMPONENTS_DIR/gateways/gateway/main &
+echo "[BOOT] gateway launched"
+sleep 1
+
+
+# Find all executables named "main", excluding anything under "gateways"
+for bin in $(find "$COMPONENTS_DIR" -path "$COMPONENTS_DIR/gateways" -prune -o -type f -executable -name "main" -print); do
+    echo "[BOOT] Launching $bin ..."
     "$bin" &
 done
+
 
 # wait for clean exit
 wait

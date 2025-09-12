@@ -4,7 +4,7 @@
 #include <chrono>
 
 SpeedSensor::SpeedSensor(int id, Communicator<RT_CSVP>* comm)
-    : Sensor<RT_CSVP>(id, comm, 1.0f), _running(false) {} // Taxa de amostragem de 1 Hz
+    : Sensor<RT_CSVP>(id, comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
 
 SpeedSensor::~SpeedSensor() {
     if (_running) shutdown();

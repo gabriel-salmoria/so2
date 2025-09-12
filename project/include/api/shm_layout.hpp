@@ -22,6 +22,8 @@ constexpr int SHM_BUFFER_POOL_SIZE = 256;
 constexpr int MAILBOX_CAPACITY = 64;
 
 
+#define SHARED_MEMORY_KEY 0x1234
+
 
 #define MESSAGE_TYPE_REGISTER           0
 #define MESSAGE_TYPE_UNREGISTER         1

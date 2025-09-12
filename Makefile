@@ -57,8 +57,8 @@ $(TARGET_DIR)/components/actuators/brake/main: $(SRC_DIR)/components/actuators/b
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 
-$(TARGET_DIR)/components/gateways/ecu/main: $(SRC_DIR)/components/gateways/ecu/main.cpp $(TARGET_DIR)/components/gateways/ecu/ecu.o $(COMMON_LIB)
-	@echo "Building: components/gateways/ecu"
+$(TARGET_DIR)/components/gateways/gateway/main: $(SRC_DIR)/components/gateways/gateway/main.cpp $(TARGET_DIR)/components/gateways/gateway/gateway.o $(COMMON_LIB)
+	@echo "Building: components/gateways/gateway"
 	@mkdir -p $(dir $@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ -o $@
 

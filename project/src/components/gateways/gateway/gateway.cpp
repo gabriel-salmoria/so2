@@ -17,10 +17,18 @@ Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSV
     this->isGateway = true;
 }
 
+Gateway::~Gateway() {
+    // Cleanup if necessary
+}
+
 int Gateway::registerComponent() {
     for (int port = 0; port < MAX_COMPONENTS; port++) {
         if (!this->bitmap[port]) {
             this->bitmap[port] = true;
+            std::cout << "[Gateway] Registering component at port " << port << std::endl;
+
+            this->shm_layout->answerRegistration(port);
+
             return port;
         }
     }
@@ -36,6 +44,7 @@ int Gateway::unregisterComponent(Port component_port) {
         int error_code = -1;
         return error_code;
     }
+
 
     this->bitmap[component_port] = false;
 
@@ -141,4 +150,16 @@ void Gateway::initialize() {
         sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
         checkMailbox();
     }
+}
+
+
+
+void Gateway::process(){
+
+}
+void Gateway::shutdown(){
+
+}
+void Gateway::handleMessage(const Message& msg){
+
 }

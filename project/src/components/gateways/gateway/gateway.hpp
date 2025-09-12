@@ -13,6 +13,7 @@ class Gateway : public Component<RT_CSVP> {
 public:
 
     Gateway(int gateway_id, Communicator<RT_CSVP>* comm);
+    ~Gateway() override;
 
     void initialize() override;
     void process() override;
@@ -105,9 +106,4 @@ protected:
      */
     std::map<Port, std::list<DataType>> subscriptions;
 
-
-    /**
-    * @brief A pointer of the shared memory layout structure.
-    */
-    SharedMemoryLayout* shm_layout;
 };

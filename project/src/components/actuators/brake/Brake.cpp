@@ -28,7 +28,7 @@ void Brake::process() {
 
         std::cout << "[" << _id << "] Brake: Estado Atual=" << current_state
                   << "%, Alvo=" << target_state << "%" << std::endl;
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5'000));
     }
 }
 
