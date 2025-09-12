@@ -22,11 +22,11 @@ public:
     // Libera um buffer, devolvendo-o para o pool
     void free(Buffer* buf) override;
 
+    Port _port;
+
 
 private:
-    int _interface_index;
-    DataBuffer _buffer_ring[SHM_BUFFER_POOL_SIZE];
-
+    SharedMemoryLayout* shm_layout;
 
     // --- Membros do Pool de Buffers ---
     // O numero total de buffers que podem ser alocados, definido no Traits.hpp

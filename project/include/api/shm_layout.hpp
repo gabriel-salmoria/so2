@@ -91,7 +91,7 @@ struct ConsumerMailbox {
 
     ConsumerMailbox() : head(0), tail(0) {
         sem_init(&items_available, 1, 0);
-        sem_init(&slots_available, 1, 0);
+        sem_init(&slots_available, 1, MAILBOX_CAPACITY-1);
     }
 
     void sendMessage(BufferPos index) {

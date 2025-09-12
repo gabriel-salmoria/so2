@@ -25,6 +25,7 @@ public:
         if (shmid < 0) {
             perror("shmget");
         }
+
         this->shm_layout = (SharedMemoryLayout*) shmat(shmid, nullptr, 0);
     }
 
@@ -40,8 +41,9 @@ public:
     virtual void start() {
         _active = true;
 
-        if (!isGateway) {
+        if (!isGateway){
             Port port = this->shm_layout->sendRegistration();
+            std::cout << "[" << _id << "] Componente " << " registrado no Gateway com a porta " << (int)port << "." << std::endl;
             this->_port = port;
         }
 
@@ -60,9 +62,10 @@ public:
     int getPort() const { return _port; }
     std::string getType() const { return _type; }
 
+public:
+    Port _port;
 protected:
     int _id;
-    int _port;
     std::string _type;
     Communicator<Protocol>* _communicator;
     bool _active;

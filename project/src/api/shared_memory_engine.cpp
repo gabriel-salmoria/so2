@@ -1,8 +1,23 @@
 #include "api/shared_memory_engine.hpp"
-#include <iostream>
+#include "api/shm_layout.hpp"
+
+
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <unistd.h> // Para getpid()
+
+
+
 
 // A lógica de inicialização do socket agora é da RawSocketEngine
 SharedMemoryEngine::SharedMemoryEngine() {
+    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
+    int shmid = shmget(key, sizeof(SharedMemoryLayout), 0666 | IPC_CREAT);
+    if (shmid < 0) {
+        perror("shmget");
+    }
+
+    this->shm_layout = (SharedMemoryLayout*) shmat(shmid, nullptr, 0);
 
     // Inicializa o pool de buffers
     for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
@@ -15,33 +30,34 @@ SharedMemoryEngine::SharedMemoryEngine() {
 }
 
 SharedMemoryEngine::~SharedMemoryEngine() {
-
+    if (this->shm_layout) {
+        shmdt(this->shm_layout);
+    }
 }
 
 int SharedMemoryEngine::send(const void* data, unsigned int size) {
-    // necessario fazer alguma maneira de enviar o dado pra memoria compartilhada.
-    // nic precisa conseguir acessar o layout de alguma maneira.
+    // if (size != sizeof(uint32_t)) {
+    //     return -1;
+    // }
+    // BufferPos buffer_pos = this->shm_layout->getBuffer();
+    // DataBuffer& buffer = this->shm_layout->buffer_pool[buffer_pos];
 
-    int bytes_sent = 10;
+    // memcpy(&buffer, data, size);
 
-    if (bytes_sent < 0) {
-        perror("Error sending packet");
-    }
+    // this->shm_layout->sendMessage(buffer_pos);
 
-    return bytes_sent;
+
+    return sizeof(uint32_t);
 }
 
 int SharedMemoryEngine::receive(void* data, unsigned int size) {
-    // necessario fazer alguma maneira de receber o dado da memoria compartilhada.
-    // nic precisa conseguir acessar o layout de alguma maneira.
+    // ConsumerMailbox& my_mailbox = this->shm_layout->mailboxes[_port];
+    // std::cout << _port << std::endl;
+    // BufferPos pos = my_mailbox.getMessage();
+
+    // this->shm_layout->readBuffer(*(DataBuffer*)data, pos);
 
     int bytes_read = 10;
-
-    if (bytes_read < 0) {
-        perror("Error in receiving data");
-        return -1;
-    }
-
     return bytes_read;
 }
 
