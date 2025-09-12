@@ -14,6 +14,7 @@ Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSV
     }
 
     new (this->shm_layout) SharedMemoryLayout();
+    this->shm_layout->SetupMemory();
     this->isGateway = true;
 }
 
@@ -119,9 +120,14 @@ int Gateway::checkMailbox() {
 }
 
 int Gateway::handleMessageRequest(GatewayRequest req) {
+
+    std::cout << "[Gateway] Handling message request for buffer index: " << req.buffer_index << std::endl;
+
     DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
 
     DataType data_type = buffer.data_type;
+
+    std::cout << "[Gateway] Data type: " << (int)data_type << std::endl;
 
     if (buffer.phys_port) {
         // do something with physical port (not implemented (i think))

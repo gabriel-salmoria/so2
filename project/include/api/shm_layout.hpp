@@ -230,9 +230,8 @@ struct SharedMemoryLayout {
     // An array of mailboxes, one for each potential component in the system.
     ConsumerMailbox mailboxes[MAX_COMPONENTS];
 
-
     // initializer of the variables defined.
-    SharedMemoryLayout() {
+    void SetupMemory() {
         this->registration_space = RegistrationSpace();
 
         this->gateway_mailbox = GatewayMailbox();
@@ -240,6 +239,8 @@ struct SharedMemoryLayout {
         for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
             new (&this->buffer_pool[i]) DataBuffer();
         }
+
+        sem_init(&this->buffer_pool_slots, 1, SHM_BUFFER_POOL_SIZE);
 
         pthread_mutexattr_t attr;
         pthread_mutexattr_init(&attr);
@@ -332,11 +333,10 @@ struct SharedMemoryLayout {
         sem_wait(&this->buffer_pool_slots);
 
         pthread_mutex_lock(&this->free_list_mutex);
-
         uint32_t index = this->free_list_indices[this->free_list_tail];
         this->free_list_tail = (this->free_list_tail + 1) % SHM_BUFFER_POOL_SIZE;
-
         pthread_mutex_unlock(&this->free_list_mutex);
+
         return index;
     }
 
