@@ -17,7 +17,7 @@ int main() {
 
         // 2. Define o endereço e cria o Communicator para este componente
         const RT_CSVP::Port ECU_PORT = 1001;
-        RT_CSVP::Address my_address(nic.address(), ECU_PORT);
+        RT_CSVP::Address my_address(NIC::Address(), ECU_PORT);
         Communicator<RT_CSVP> comm(&channel, my_address);
 
         Gateway gateway(0, &comm);

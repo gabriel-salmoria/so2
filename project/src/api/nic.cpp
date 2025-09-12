@@ -18,19 +18,7 @@ NIC::NIC(Engine* engine)
     if (!engine) {
         throw std::invalid_argument("Engine cannot be null");
     }
-    _mac_address = _engine->get_self_mac_address();
 
-    // Obtém o endereço MAC da própria interface e o armazena.
-    //_mac_address = get_self_mac_address("eth0");
-
-    // Inicializa o pool de buffers
-    for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
-        // Cria um obejto Buffer, no qual passa é armazenado no frame_memory(um bloco de memoria ja alocado)
-        // o ponteiro daquele buffer é guardado no buffer_wrappers
-        _buffer_wrappers[i] = Buffer(&_frame_memory[i], sizeof(Ethernet::Frame));
-        // Fila de buffer livres
-        _free_buffers.push(&_buffer_wrappers[i]);
-    }
 
     // Inicia a thread interna de recebimento que rodará em background.
     // Esta é a thread que "observa" a Engine.
@@ -116,42 +104,12 @@ int NIC::send(Buffer* buf) {
 // --- Métodos de Gerenciamento de Buffer ---
 
 NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
-    // Garante que o tamanho do payload solicitado + cabeçalho não passa o tamanho de um Frame
-    if (size > MTU) {
-        return nullptr;
-    }
-    // Protege o pool_mutex com lock para que não tenha acesso simultaneo
-    Buffer* buf = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(_pool_mutex);
-        // Verifica se há buffer disponivel
-        if (_free_buffers.empty()) {
-            return nullptr;
-        }
-        // Pega o buffer livre da frente da fila
-        buf = _free_buffers.front();
-        _free_buffers.pop();
-
-        // Pega o ponteiro dentro do buffer para ser o Frame
-        Ethernet::Frame* frame_ptr = buf->data();
-        // Prepara já p cabeçalho do frame com destino, mac_address e protocolo
-        frame_ptr->mac_destination = dst;
-        frame_ptr->mac_source = _mac_address;
-        frame_ptr->protocol = htons(prot);
-        // Define o novo tamanho
-        buf->size(sizeof(Ethernet::Header) + size);
-
-        return buf;
-    }
+   return _engine->alloc(dst, prot, size);
 }
 
 // Recebe um buffer livre e adicione de volta a fila
 void NIC::free(Buffer* buf) {
-    if (!buf) return;
-    {
-        std::lock_guard<std::mutex> lock(_pool_mutex);
-        _free_buffers.push(buf);
-    }
+    _engine->free(buf);
 }
 
 // --- Métodos Receive (Utilitários) ---
@@ -189,12 +147,4 @@ int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int m
     (void)src; (void)prot; (void)data; (void)max_size; // Evita warnings de "unused parameter"
     std::cerr << "NIC::receive(Address&, ...) is not supported in the observer model." << std::endl;
     return -1;
-}
-
-
-
-
-// Metódo publico para pegar o mac_address
-const NIC::Address& NIC::address() const {
-    return _mac_address;
 }

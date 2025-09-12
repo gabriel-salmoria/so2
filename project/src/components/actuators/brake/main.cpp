@@ -12,7 +12,7 @@ int main() {
         RT_CSVP channel(&nic);
 
         const RT_CSVP::Port ACTUATOR_PORT = 3002;
-        RT_CSVP::Address actuator_address(nic.address(), ACTUATOR_PORT);
+        RT_CSVP::Address actuator_address(NIC::Address(), ACTUATOR_PORT);
         Communicator<RT_CSVP> comm(&channel, actuator_address);
 
         Brake Brake(201, &comm);

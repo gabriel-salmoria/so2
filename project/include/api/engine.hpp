@@ -2,22 +2,28 @@
 #define SOCKET_ENGINE_HPP
 
 #include "api/ethernet.hpp"
+#include "api/buffer.hpp"
 
 #pragma once
 
 
 class Engine {
+
 public:
+
+    typedef Ethernet::Address Address;
+    typedef Ethernet::Protocol Protocol_Number;
+    typedef Buffer<Ethernet::Frame> Buffer;
+
+
     virtual ~Engine() = default;
 
     virtual int send(const void* data, unsigned int size) = 0;
     virtual int receive(void* data, unsigned int size) = 0;
-    virtual Ethernet::Address get_self_mac_address() = 0;
 
+    virtual Buffer* alloc(Address dst, Protocol_Number prot, unsigned int size) = 0;
+    virtual void free(Buffer* buf) = 0;
 
-//private:
-//    int _socket_fd;       // Var to hold integer file descriptor for the socket
-//    int _interface_index; // Var to store the name of the interface index
 };
 
 

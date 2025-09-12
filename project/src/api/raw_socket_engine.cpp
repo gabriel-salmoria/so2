@@ -41,6 +41,17 @@ RawSocketEngine::RawSocketEngine() {
         close(_socket_fd);
         throw std::runtime_error("Failed to bind socket.");
     }
+
+    _mac_address = get_self_mac_address();
+
+    // Inicializa o pool de buffers
+    for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
+        // Cria um obejto Buffer, no qual passa é armazenado no frame_memory(um bloco de memoria ja alocado)
+        // o ponteiro daquele buffer é guardado no buffer_wrappers
+        _buffer_wrappers[i] = NIC::Buffer(&_frame_memory[i], sizeof(Ethernet::Frame));
+        // Fila de buffer livres
+        _free_buffers.push(&_buffer_wrappers[i]);
+    }
 }
 
 RawSocketEngine::~RawSocketEngine() {
@@ -49,6 +60,46 @@ RawSocketEngine::~RawSocketEngine() {
         fprintf(stdout, "Socket closed successfully.");
     } else {
         fprintf(stderr, "Failed closing socket, beware of memory leaks.");
+    }
+}
+
+
+NIC::Buffer* RawSocketEngine::alloc(NIC::Address dst, NIC::Protocol_Number prot, unsigned int size) {
+    // Garante que o tamanho do payload solicitado + cabeçalho não passa o tamanho de um Frame
+    if (size > NIC::MTU) {
+        return nullptr;
+    }
+    // Protege o pool_mutex com lock para que não tenha acesso simultaneo
+    NIC::Buffer* buf = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(_pool_mutex);
+        // Verifica se há buffer disponivel
+        if (_free_buffers.empty()) {
+            return nullptr;
+        }
+        // Pega o buffer livre da frente da fila
+        buf = _free_buffers.front();
+        _free_buffers.pop();
+
+        // Pega o ponteiro dentro do buffer para ser o Frame
+        Ethernet::Frame* frame_ptr = buf->data();
+        // Prepara já p cabeçalho do frame com destino, mac_address e protocolo
+        frame_ptr->mac_destination = dst;
+        frame_ptr->mac_source = _mac_address;
+        frame_ptr->protocol = htons(prot);
+        // Define o novo tamanho
+        buf->size(sizeof(Ethernet::Header) + size);
+
+        return buf;
+    }
+}
+
+// Recebe um buffer livre e adicione de volta a fila
+void RawSocketEngine::free(NIC::Buffer* buf) {
+    if (!buf) return;
+    {
+        std::lock_guard<std::mutex> lock(_pool_mutex);
+        _free_buffers.push(buf);
     }
 }
 

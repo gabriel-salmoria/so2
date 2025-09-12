@@ -2,7 +2,7 @@
 #define SHARED_MEMORY_ENGINE_HPP
 
 #include "engine.hpp"
-#include "nic.hpp"
+#include "api/shm_layout.hpp"
 
 class SharedMemoryEngine : public Engine {
 public:
@@ -11,12 +11,10 @@ public:
 
     int send(const void* data, unsigned int size) override;
     int receive(void* data, unsigned int size) override;
-    NIC::Address get_self_mac_address() override;
 
 private:
-    int _socket_fd;
     int _interface_index;
-
+    DataBuffer _buffer_ring[SHM_BUFFER_POOL_SIZE];
 };
 
 #endif // SHARED_MEMORY_ENGINE_HPP

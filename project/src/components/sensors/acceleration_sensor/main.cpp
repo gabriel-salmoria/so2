@@ -11,7 +11,7 @@ int main() {
         RT_CSVP channel(&nic);
 
         const RT_CSVP::Port SENSOR_PORT = 2002;
-        RT_CSVP::Address sensor_address(nic.address(), SENSOR_PORT);
+        RT_CSVP::Address sensor_address(NIC::Address(), SENSOR_PORT);
         Communicator<RT_CSVP> comm(&channel, sensor_address);
 
         AccelerationSensor Acceleration_sensor(101, &comm);
