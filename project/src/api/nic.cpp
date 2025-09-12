@@ -114,37 +114,41 @@ void NIC::free(Buffer* buf) {
 
 // --- Métodos Receive (Utilitários) ---
 
+// =============================
+//       NAO USADOS AINDA
+// =============================
+
 // Este método extrai dados de um buffer já recebido.
-int NIC::receive(Buffer* buf, Address* src, Address* dst, void* data, unsigned int max_size) {
-    // Verifica se o buffer e o ponteiro de dados não são nulos
-    if (!buf || !buf->data()) {
-        return -1;
-    }
-
-    // Pega o ponteiro de dados do buffer e transforma em um Frame
-    Ethernet::Frame* frame_ptr = buf->data();
-    // Pega o endereço mac_source e mac_destination
-    if (src) *src = frame_ptr->mac_source;
-    if (dst) *dst = frame_ptr->mac_destination;
-
-    // Calcula o tamanho do payload
-    unsigned int header_size = sizeof(Ethernet::Header);
-    int payload_size = buf->size() - header_size;
-    if (payload_size < 0) payload_size = 0;
-
-    // Protege contra um overflow no buffer
-    unsigned int copy_size = (payload_size > max_size) ? max_size : payload_size;
-    // Copia os dados do payload para o buffer
-    if (copy_size > 0) {
-        memcpy(data, frame_ptr->payload, copy_size);
-    }
-    return copy_size;
-}
-
-// A versão simples de receive não é implementada no modelo observer.
-// A aplicação final usará o receive() do Communicator.
-int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int max_size) {
-    (void)src; (void)prot; (void)data; (void)max_size; // Evita warnings de "unused parameter"
-    std::cerr << "NIC::receive(Address&, ...) is not supported in the observer model." << std::endl;
-    return -1;
-}
+// int NIC::receive(Buffer* buf, Address* src, Address* dst, void* data, unsigned int max_size) {
+//     // Verifica se o buffer e o ponteiro de dados não são nulos
+//     if (!buf || !buf->data()) {
+//         return -1;
+//     }
+//
+//     // Pega o ponteiro de dados do buffer e transforma em um Frame
+//     Ethernet::Frame* frame_ptr = buf->data();
+//     // Pega o endereço mac_source e mac_destination
+//     if (src) *src = frame_ptr->mac_source;
+//     if (dst) *dst = frame_ptr->mac_destination;
+//
+//     // Calcula o tamanho do payload
+//     unsigned int header_size = sizeof(Ethernet::Header);
+//     int payload_size = buf->size() - header_size;
+//     if (payload_size < 0) payload_size = 0;
+//
+//     // Protege contra um overflow no buffer
+//     unsigned int copy_size = (payload_size > max_size) ? max_size : payload_size;
+//     // Copia os dados do payload para o buffer
+//     if (copy_size > 0) {
+//         memcpy(data, frame_ptr->payload, copy_size);
+//     }
+//     return copy_size;
+// }
+//
+// // A versão simples de receive não é implementada no modelo observer.
+// // A aplicação final usará o receive() do Communicator.
+// int NIC::receive(Address& src, Protocol_Number& prot, void* data, unsigned int max_size) {
+//     (void)src; (void)prot; (void)data; (void)max_size; // Evita warnings de "unused parameter"
+//     std::cerr << "NIC::receive(Address&, ...) is not supported in the observer model." << std::endl;
+//     return -1;
+// }

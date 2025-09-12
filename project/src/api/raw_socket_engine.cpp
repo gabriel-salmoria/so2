@@ -48,7 +48,7 @@ RawSocketEngine::RawSocketEngine() {
     for (unsigned int i = 0; i < NUM_BUFFERS; ++i) {
         // Cria um obejto Buffer, no qual passa é armazenado no frame_memory(um bloco de memoria ja alocado)
         // o ponteiro daquele buffer é guardado no buffer_wrappers
-        _buffer_wrappers[i] = NIC::Buffer(&_frame_memory[i], sizeof(Ethernet::Frame));
+        _buffer_wrappers[i] = Engine::Buffer(&_frame_memory[i], sizeof(Ethernet::Frame));
         // Fila de buffer livres
         _free_buffers.push(&_buffer_wrappers[i]);
     }
@@ -64,13 +64,13 @@ RawSocketEngine::~RawSocketEngine() {
 }
 
 
-NIC::Buffer* RawSocketEngine::alloc(NIC::Address dst, NIC::Protocol_Number prot, unsigned int size) {
+Engine::Buffer* RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
     // Garante que o tamanho do payload solicitado + cabeçalho não passa o tamanho de um Frame
     if (size > NIC::MTU) {
         return nullptr;
     }
     // Protege o pool_mutex com lock para que não tenha acesso simultaneo
-    NIC::Buffer* buf = nullptr;
+    Engine::Buffer* buf = nullptr;
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         // Verifica se há buffer disponivel
@@ -95,7 +95,7 @@ NIC::Buffer* RawSocketEngine::alloc(NIC::Address dst, NIC::Protocol_Number prot,
 }
 
 // Recebe um buffer livre e adicione de volta a fila
-void RawSocketEngine::free(NIC::Buffer* buf) {
+void RawSocketEngine::free(Engine::Buffer* buf) {
     if (!buf) return;
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
@@ -137,7 +137,7 @@ int RawSocketEngine::receive(void* data, unsigned int size) {
 }
 
 // let the mac be here for now, will still be used for the engine rn.
-NIC::Address RawSocketEngine::get_self_mac_address() {
+Engine::Address RawSocketEngine::get_self_mac_address() {
     char interface_name[] = "eth0";
 
     char path[256];
@@ -150,7 +150,7 @@ NIC::Address RawSocketEngine::get_self_mac_address() {
     }
 
     unsigned int mac_parts[6];
-    NIC::Address self_address;
+    Engine::Address self_address;
 
     if (fscanf(f, "%02x:%02x:%02x:%02x:%02x:%02x",
                &mac_parts[0], &mac_parts[1], &mac_parts[2],
