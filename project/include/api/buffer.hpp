@@ -3,6 +3,15 @@
 
 #include <cstddef> // For size_t
 
+// Tipos de mensagem para roteamento
+enum class MessageType {
+    INTERNAL,      // Comunicação entre processos internos
+    EXTERNAL,      // Comunicação com rede externa
+    BROADCAST      // Broadcast interno
+};
+
+
+
 // A wrapper for raw memory data for easier manipulation
 template <typename T>
 class Buffer {
@@ -37,10 +46,20 @@ public:
         return _capacity;
     }
 
+    // set the NIC that owns this buffer
+    void setOwner(NIC* owner) {
+        _owner_nic = owner;
+    }
+
+    // return a pointer for NIC that own this buffer
+    NIC* getOwner() const {
+        return _owner_nic;
+    }
 private:
     T* _data;           // Pointer to the actual memory block (e.g., an Ethernet::Frame)
     size_t _size;       // How much data is currently in the buffer
     size_t _capacity;   // The total size of the allocated memory block
+    NIC* _owner_nic;
 };
 
 #endif // BUFFER_HPP

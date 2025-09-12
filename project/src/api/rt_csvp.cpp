@@ -2,52 +2,85 @@
 #include "api/traits.hpp"
 #include <arpa/inet.h> // Para htons, ntohs
 #include <cstring>     // Para memcpy
+#include <iostream>
 
 // O construtor da classe filha (RT_CSVP) chama o construtor da classe base (Protocol).
 // Ele passa o ponteiro da NIC e o número do protocolo obtido do Traits.hpp.
+
+
+// --- Construtores ---
+
+
+// construtor para uma unica NIC
 RT_CSVP::RT_CSVP(NIC* nic)
-    : Protocol<NIC>(nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER),
-    default_nic_(nic)
+    : Protocol<NIC>(nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER)
+   
 {
     nics_.push_back(nic);
 
     //configuração das politicas de roteamento
+    set_routing_policy(MessageType::INTERNAL, 0); // shared memory
+    set_routing_policy(MessageType::EXTERNAL, 0); // raw socket 
+    set_routing_policy(MessageType::BROADCAST, 0); // shared memory 
 
-    routing_policy_[MessageType::INTERNAL] = 0; // shared memory
-    routing_policy_[MessageType::EXTERNAL] = 1; // raw socket 
-    routing_policy_[MessageType::BROADCAST] = 0; // shared memory
 
-    // mapeamento das portas
-    port_mapping_[INTERNAL_PORT] = MessageType::INTERNAL;
-    port_mapping_[EXTERNAL_PORT] = MessageType::EXTERNAL;
-
-    stdout << "[rt_csvp.cpp - DEBUG ] RT_CSVP inicializado com NIC única" << std::endl;
+    std::cout << "[rt_csvp.cpp - DEBUG] RT_CSVP inicializado com NIC única." << std::endl;
 }
 
+// construtor para multiplas NICs
+RT_CSVP::RT_CSVP(NIC* nic_shared_memory, NIC* nic_raw_socket)
+    : Protocol<NIC>(nic_shared_memory, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER)
+{
+    nics_.push_back(nic_shared_memory); // indice 0
+    nics_.push_back(nic_raw_socket);    // indice 1
+
+    //configuração das politicas de roteamento
+    set_routing_policy(MessageType::INTERNAL, 0); // shared memory
+    set_routing_policy(MessageType::EXTERNAL, 1); // raw socket 
+    set_routing_policy(MessageType::BROADCAST, 0); // shared memory 
+
+
+    // registra o protocolo na segunda NIC também, para poder receber pacotes dela
+    nic_raw_socket->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
+
+    std::cout << "[rt_csvp.cpp - DEBUG] RT_CSVP inicializado com configuração dual-NIC." << std::endl;
+}
 // Implementação do método de envio (top-down)
 int RT_CSVP::send(Address from, Address to, const void* data, unsigned int size) {
-    // 1. Aloca um buffer da NIC. O alloc da NIC já preenche o header do Ethernet.
+
+    // 1. classifica a mensagem para determinar a rota (interna ou externa)
+    MessageType message_type = classify_by_address(to);
+
+
+    // 2. seleciona a NIC correta com base na política de roteamento
+    NIC* select_nic = select_nic_by_message_type(message_type);
+    if(!select_nic)
+    {
+        perror("[RT_CSVP Error] Nenhuma NIC encontrada para o tipo de mensagem.");
+    }
+
+    // 3. Aloca um buffer da NIC. O alloc da NIC já preenche o header do Ethernet.
     // O tamanho total é o do nosso header de protocolo + o payload.
     unsigned int packet_size = sizeof(Header) + size;
-    Buffer* buf = _nic->alloc(to.paddr(), Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
+    Buffer* buf = select_nic->alloc(to.paddr(), Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
     if (!buf) {
         return -1; // Falha ao alocar
     }
 
-    // 2. Pega um ponteiro para a área de payload do frame Ethernet.
+    // 4. Pega um ponteiro para a área de payload do frame Ethernet.
     Ethernet::Frame* frame = reinterpret_cast<Ethernet::Frame*>(buf->data());
 
-    // 3. Constrói o nosso header de protocolo (RT_CSVP) nesse payload.
+    // 5. Constrói o nosso header de protocolo (RT_CSVP) nesse payload.
     Header* proto_header = reinterpret_cast<Header*>(frame->payload);
     proto_header->source_port = htons(from.port());
     proto_header->dest_port = htons(to.port());
 
-    // 4. Copia os dados da aplicação (o payload final) para o espaço logo após o nosso header.
+    // 6. Copia os dados da aplicação (o payload final) para o espaço logo após o nosso header.
     void* payload_ptr = reinterpret_cast<void*>(proto_header + 1);
     memcpy(payload_ptr, data, size);
 
-    // 5. Envia o buffer completo usando a NIC.
-    return _nic->send(buf);
+    // 7. Envia o buffer completo usando a NIC selecionada.
+    return select_nic->send(buf);
 }
 
 // Implementação do método de recebimento (utility)
@@ -82,5 +115,40 @@ int RT_CSVP::receive(Buffer* buf, Address& from, void* data, unsigned int size) 
 
 // Passa para o free do NIC
 void RT_CSVP::free(Buffer* buf) {
-    _nic->free(buf);
+    
+    NIC* owner = buf->getOwner();
+    owner>free(buf);
+   
+}
+
+// --- Métodos Auxiliares e de Configuração ---
+
+void RT_CSVP::set_routing_policy(MessageType type, uint16_t nic_index) {
+    if (nic_index < nics_.size()) {
+        routing_policy_[type] = nic_index;
+    } else {
+        std::cerr << "[RT_CSVP Warning] Índice de NIC inválido (" << nic_index << ") para política de roteamento." << std::endl;
+    }
+}
+
+MessageType RT_CSVP::classify_by_address(const Address& to) {
+    Port dest_port = to.port();
+
+    // Roteamento com base na porta de destino
+    if (dest_port >= EXTERNAL_PORT) {
+        return MessageType::EXTERNAL;
+    }
+    // Qualquer outra porta é considerada interna
+    return MessageType::INTERNAL;
+}
+
+NIC* RT_CSVP::select_nic_by_message_type(MessageType type) {
+    auto it = routing_policy_.find(type);
+    if (it != routing_policy_.end()) {
+        uint16_t nic_index = it->second;
+        if (nic_index < nics_.size()) {
+            return nics_[nic_index];
+        }
+    }
+    return nullptr; // Retorna nulo se não houver política ou o índice for inválido
 }

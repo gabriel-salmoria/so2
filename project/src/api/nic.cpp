@@ -104,7 +104,13 @@ int NIC::send(Buffer* buf) {
 // --- Métodos de Gerenciamento de Buffer ---
 
 NIC::Buffer* NIC::alloc(Address dst, Protocol_Number prot, unsigned int size) {
-   return _engine->alloc(dst, prot, size);
+   Buffer* buf = _engine->alloc(dst, prot, size);
+
+   if (buf) {
+    buf->setOwner(this);
+   }
+
+   return buf;
 }
 
 // Recebe um buffer livre e adicione de volta a fila

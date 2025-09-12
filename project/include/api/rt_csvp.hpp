@@ -3,18 +3,13 @@
 
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
+#include "api/buffer.hpp"
 #include <unordered_map>
 
 #define INTERNAL_PORT 0x1000 // comunicação interna
 #define EXTERNAL_PORT 0X2000 // comunicação externa
 
 
-// Tipos de mensagem para roteamento
-enum class MessageType {
-    INTERNAL,      // Comunicação entre processos internos
-    EXTERNAL,      // Comunicação com rede externa
-    BROADCAST      // Broadcast interno
-};
 
 // RT_CSVP é a implementação concreta do template Protocol.
 // Ele herda de Protocol<NIC>, especificando que usará a sua classe NIC.
@@ -44,42 +39,38 @@ public:
     void free(Buffer* buf);
 
 
-    // Métodos para configuração de roteamento
-    void set_routing_policy(MessageType type, uint16_t preferred_nic_index);
-    void add_port_mapping(uint16_t port, MessageType type);
-    MessageType classify_message(const Address& from, const Address& to, const void* data, unsigned int size);
+    // --- Métodos para configuração de roteamento
+
+    // define qual NIC usar para cada tipo de mensagem (definição feita por indice)
+    void set_routing_policy(MessageType type, uint16_t nic_index);
+    // classifica a mensagem com base nos endereços de origem e destino
+    MessageType classify_by_address(const Address& to);
 
     private:
 
-    std::vector<NIC*> nics_; // lista de nics disponiveis
-    NIC* default_nic_;      // nic padrão p/ compatibilidade
+    std::vector<NIC*> nics_; // lista de nics disponiveis (0: shared memory, 1: raw socket)
 
-    // Mapeamento de políticas de roteamento
+    // Mapeamento de políticas de roteamento: tipo de Mensagem -> Índice da NIC em nics_
     std::unordered_map<MessageType, uint16_t> routing_policy_;
     
-    // Mapeamento de portas para tipos de mensagem
-    std::unordered_map<uint16_t, MessageType> port_mapping_;
+ 
     
     // Estrutura do header do protocolo
     struct Header {
         uint16_t source_port;
         uint16_t dest_port;
-        uint16_t message_type; // Campo para tipo de mensagem
-        uint16_t checksum;
     };
+
+    // usar a struc com esse __attribute__ garante que o gcc não vai adicionar
+    // padding (usar o minimo de memória possível), mas com isso, perdemos um pouco de velocidade
     
-    // Métodos auxiliares
+    //    struct Header {
+    //    uint16_t source_port;
+    //    uint16_t dest_port;
+    //} __attribute__((packed));
+        // Métodos auxiliares
     NIC* select_nic_by_message_type(MessageType type);
-    NIC* select_nic_by_port(uint16_t port);
-    NIC* get_nic_by_index(int index);
-    
-    // Métodos de classificação de mensagens
-    MessageType classify_by_port(uint16_t port);
-    MessageType classify_by_content(const void* data, unsigned int size);
-    MessageType classify_by_address(const Address& from, const Address& to);
-    
-    // Método para calcular checksum (opcional)
-    uint16_t calculate_checksum(const void* data, unsigned int size);
+
 
 };
 
