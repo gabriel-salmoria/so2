@@ -3,7 +3,9 @@
 
 
 #include <sys/ipc.h>
+#include <iostream>
 #include <sys/shm.h>
+#include <thread>
 #include <unistd.h> // Para getpid()
 
 
@@ -36,26 +38,38 @@ SharedMemoryEngine::~SharedMemoryEngine() {
 }
 
 int SharedMemoryEngine::send(const void* data, unsigned int size) {
-    // if (size != sizeof(uint32_t)) {
-    //     return -1;
-    // }
-    // BufferPos buffer_pos = this->shm_layout->getBuffer();
-    // DataBuffer& buffer = this->shm_layout->buffer_pool[buffer_pos];
 
-    // memcpy(&buffer, data, size);
+    std::cout << "Engine send, port: " << (int)_port << std::endl;
 
-    // this->shm_layout->sendMessage(buffer_pos);
+    if (!_port || (0 <= _port and _port <= 100)) {
+        return sizeof(uint32_t);
+    }
+
+    if (size != sizeof(uint32_t)) {
+        return -1;
+    }
+    BufferPos buffer_pos = this->shm_layout->getBuffer();
+    DataBuffer& buffer = this->shm_layout->buffer_pool[buffer_pos];
+
+    memcpy(&buffer, data, size);
+
+    this->shm_layout->sendMessage(buffer_pos);
 
 
     return sizeof(uint32_t);
 }
 
 int SharedMemoryEngine::receive(void* data, unsigned int size) {
-    // ConsumerMailbox& my_mailbox = this->shm_layout->mailboxes[_port];
-    // std::cout << _port << std::endl;
-    // BufferPos pos = my_mailbox.getMessage();
+    std::cout << "Engine receive, port: " << (int)_port << std::endl;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    if (!_port || (0 <= _port and _port <= 100)) {
+        return sizeof(uint32_t);
+    }
+    ConsumerMailbox& my_mailbox = this->shm_layout->mailboxes[_port];
+    std::cout << _port << std::endl;
+    BufferPos pos = my_mailbox.getMessage();
 
-    // this->shm_layout->readBuffer(*(DataBuffer*)data, pos);
+    this->shm_layout->readBuffer(*(DataBuffer*)data, pos);
 
     int bytes_read = 10;
     return bytes_read;

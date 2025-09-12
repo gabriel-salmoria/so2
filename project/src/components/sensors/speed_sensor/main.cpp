@@ -15,8 +15,12 @@ int main() {
         Communicator<RT_CSVP> comm(&channel, sensor_address);
 
         SpeedSensor speed_sensor(101, &comm);
-        engine._port = speed_sensor._port;
-        std::cout << "HELLOOO SPEED SEEEENSOOOOORRR " << (int)engine._port  << " POOOORT"<< std::endl;
+
+        Port port = speed_sensor.shm_layout->sendRegistration();
+
+        speed_sensor._port = port;
+        engine._port = port;
+
         speed_sensor.start();
 
         // Mantém o processo principal vivo

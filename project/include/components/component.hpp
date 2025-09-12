@@ -40,13 +40,6 @@ public:
     // --- Métodos de Controle do Ciclo de Vida (concretos)
     virtual void start() {
         _active = true;
-
-        if (!isGateway){
-            Port port = this->shm_layout->sendRegistration();
-            std::cout << "[" << _id << "] Componente " << " registrado no Gateway com a porta " << (int)port << "." << std::endl;
-            this->_port = port;
-        }
-
         initialize();
         std::cout << "[" << _id << "] Componente " << _type << " iniciado." << std::endl;
     }
@@ -64,11 +57,11 @@ public:
 
 public:
     Port _port;
+    SharedMemoryLayout* shm_layout;
 protected:
     int _id;
     std::string _type;
     Communicator<Protocol>* _communicator;
     bool _active;
     bool isGateway = false;
-    SharedMemoryLayout* shm_layout;
 };

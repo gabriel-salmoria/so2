@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <pthread.h> // For the mutex shared between processes
 #include <semaphore.h> // For the semaphores shared between processes
+#include <iostream>
 
 #include "buffer.hpp"
 #include "traits.hpp" // To access the MTU
@@ -158,18 +159,19 @@ struct GatewayMailbox {
 
     void sendRequest(GatewayRequest req) {
         sem_wait(&this->slots_available);
-
         pthread_mutex_lock(&this->mailbox_mutex);
+        std::cout << "Sending request at head: " << this->head << std::endl;
         this->buffer_indices[this->head] = req;
         this->head = (this->head + 1) % MAILBOX_CAPACITY;
         pthread_mutex_unlock(&this->mailbox_mutex);
 
         sem_post(&this->gateway_semaphore);
-
     }
 
     GatewayRequest getRequest() {
         pthread_mutex_lock(&this->mailbox_mutex);
+        std::cout << "Getting request at tail: " << this->tail << std::endl;
+
         GatewayRequest req = this->buffer_indices[this->tail];
         this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
         pthread_mutex_unlock(&this->mailbox_mutex);

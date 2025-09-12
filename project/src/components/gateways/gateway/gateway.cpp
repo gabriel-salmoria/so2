@@ -147,7 +147,9 @@ int Gateway::handleMessageRequest(GatewayRequest req) {
 
 void Gateway::initialize() {
     while (true){
+        std::cout << "[Gateway] Waiting for messages..." << std::endl;
         sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
+        std::cout << "[Gateway] Repspondig messages..." << std::endl;
         checkMailbox();
     }
 }
