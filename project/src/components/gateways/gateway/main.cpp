@@ -7,7 +7,6 @@
 #include <iostream>
 
 int main() {
-    std::cout << "[Main] Lançador do processo da ECU..." << std::endl;
 
     try {
         // 1. Inicializa as camadas singleton da pilha de rede
@@ -21,6 +20,7 @@ int main() {
         Communicator<RT_CSVP> comm(&channel, my_address);
 
         Gateway gateway(0, &comm);
+        std::cout << "[Main] Processo do gateway inicializado com sucesso." << std::endl;
         gateway.start();
 
     } catch (const std::exception& e) {

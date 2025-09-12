@@ -16,7 +16,11 @@ int main() {
 
         AccelerationSensor Acceleration_sensor(101, &comm);
 
-        engine._port = Acceleration_sensor._port;
+        Port port = Acceleration_sensor.shm_layout->sendRegistration();
+
+        Acceleration_sensor._port = port;
+        engine._port = port;
+
 
         Acceleration_sensor.start();
 

@@ -15,7 +15,12 @@ int main() {
         Communicator<RT_CSVP> comm(&channel, actuator_address);
 
         Accelerator accelerator(201, &comm);
-        engine._port = accelerator._port;
+        Port port = accelerator.shm_layout->sendRegistration();
+        std::cout << "Porta recebida pelo Accelerator: " << (int)port << std::endl;
+
+        accelerator._port = port;
+        engine._port = port;
+
         accelerator.start();
 
         std::promise<void>().get_future().wait();

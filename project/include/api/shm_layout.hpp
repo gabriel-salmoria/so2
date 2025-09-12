@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <pthread.h> // For the mutex shared between processes
 #include <semaphore.h> // For the semaphores shared between processes
+#include <iostream>
 
 #include "buffer.hpp"
 #include "traits.hpp" // To access the MTU
@@ -158,18 +159,19 @@ struct GatewayMailbox {
 
     void sendRequest(GatewayRequest req) {
         sem_wait(&this->slots_available);
-
         pthread_mutex_lock(&this->mailbox_mutex);
+        std::cout << "Sending request at head: " << this->head << std::endl;
         this->buffer_indices[this->head] = req;
         this->head = (this->head + 1) % MAILBOX_CAPACITY;
         pthread_mutex_unlock(&this->mailbox_mutex);
 
         sem_post(&this->gateway_semaphore);
-
     }
 
     GatewayRequest getRequest() {
         pthread_mutex_lock(&this->mailbox_mutex);
+        std::cout << "Getting request at tail: " << this->tail << std::endl;
+
         GatewayRequest req = this->buffer_indices[this->tail];
         this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
         pthread_mutex_unlock(&this->mailbox_mutex);
@@ -228,9 +230,8 @@ struct SharedMemoryLayout {
     // An array of mailboxes, one for each potential component in the system.
     ConsumerMailbox mailboxes[MAX_COMPONENTS];
 
-
     // initializer of the variables defined.
-    SharedMemoryLayout() {
+    void SetupMemory() {
         this->registration_space = RegistrationSpace();
 
         this->gateway_mailbox = GatewayMailbox();
@@ -238,6 +239,8 @@ struct SharedMemoryLayout {
         for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
             new (&this->buffer_pool[i]) DataBuffer();
         }
+
+        sem_init(&this->buffer_pool_slots, 1, SHM_BUFFER_POOL_SIZE);
 
         pthread_mutexattr_t attr;
         pthread_mutexattr_init(&attr);
@@ -330,11 +333,10 @@ struct SharedMemoryLayout {
         sem_wait(&this->buffer_pool_slots);
 
         pthread_mutex_lock(&this->free_list_mutex);
-
         uint32_t index = this->free_list_indices[this->free_list_tail];
         this->free_list_tail = (this->free_list_tail + 1) % SHM_BUFFER_POOL_SIZE;
-
         pthread_mutex_unlock(&this->free_list_mutex);
+
         return index;
     }
 
