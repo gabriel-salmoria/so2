@@ -6,8 +6,22 @@
 // O construtor da classe filha (RT_CSVP) chama o construtor da classe base (Protocol).
 // Ele passa o ponteiro da NIC e o número do protocolo obtido do Traits.hpp.
 RT_CSVP::RT_CSVP(NIC* nic)
-    : Protocol<NIC>(nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER)
+    : Protocol<NIC>(nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER),
+    default_nic_(nic)
 {
+    nics_.push_back(nic);
+
+    //configuração das politicas de roteamento
+
+    routing_policy_[MessageType::INTERNAL] = 0; // shared memory
+    routing_policy_[MessageType::EXTERNAL] = 1; // raw socket 
+    routing_policy_[MessageType::BROADCAST] = 0; // shared memory
+
+    // mapeamento das portas
+    port_mapping_[INTERNAL_PORT] = MessageType::INTERNAL;
+    port_mapping_[EXTERNAL_PORT] = MessageType::EXTERNAL;
+
+    stdout << "[rt_csvp.cpp - DEBUG ] RT_CSVP inicializado com NIC única" << std::endl;
 }
 
 // Implementação do método de envio (top-down)
