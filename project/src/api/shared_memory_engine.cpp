@@ -4,6 +4,8 @@
 #include "api/shm_buffer.hpp"
 #include <stdexcept>
 #include <sys/shm.h>
+#include <iostream>
+
 
 // O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
 SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
@@ -27,6 +29,9 @@ SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
 
     // 2. Regista-se no Gateway usando a função do shm_layout para obter um port.
     _my_port = _shm_layout->sendRegistration();
+
+    std::cout << "[DEBUG] Engine registrada no Gateway com a porta: " << (int)_my_port << std::endl;
+
 }
 
 SharedMemoryEngine::~SharedMemoryEngine() {
@@ -35,6 +40,9 @@ SharedMemoryEngine::~SharedMemoryEngine() {
         _shm_layout->sendUnregistration(_my_port);
         shmdt(_shm_layout);
     }
+}
+Port SharedMemoryEngine::getPort() const {
+    return _my_port;
 }
 
 Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {

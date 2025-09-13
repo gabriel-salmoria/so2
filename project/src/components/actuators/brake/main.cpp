@@ -16,11 +16,11 @@ int main() {
         Communicator<RT_CSVP> comm(&channel, actuator_address);
 
         Brake Brake(201, &comm);
-        Port port = Brake.shm_layout->sendRegistration();
-        std::cout << "Porta recebida pelo Brake: " << (int)port << std::endl;
+        //Port port = Brake.shm_layout->sendRegistration();
+        std::cout << "Porta recebida pelo Brake: " << (int)engine.getPort() << std::endl;
 
-        Brake._port = port;
-        engine._port = port;
+        //Brake._port = port;
+        //engine._port = port;
 
         Brake.start();
 

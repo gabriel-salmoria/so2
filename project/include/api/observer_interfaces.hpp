@@ -56,7 +56,7 @@ public:
         _observers.erase(o);
     }
 
-    bool notify(Condition c, Data * d) {
+    bool notify(Condition c, Data d) {
         bool notified = false;
 
         for (auto obs : _observers) {
@@ -87,7 +87,7 @@ public:
     Concurrent_Observer() : _count(0) {}
     ~Concurrent_Observer() {}
 
-    virtual void update(Condition, Data * d) {
+    virtual void update(Condition, Data  d) {
         {
             std::lock_guard<std::mutex> lock(_mtx);
             _data.push(d);
@@ -97,11 +97,11 @@ public:
 
     }
 
-    Data * updated() {
+    Data  updated() {
         std::unique_lock<std::mutex> lock(_mtx);
         _cv.wait(lock, [&]{ return _count > 0; });
 
-        Data* val = _data.front();
+        Data val = _data.front();
         _data.pop();
         --_count;
 
@@ -113,7 +113,7 @@ public:
 private:
     // stl equivalent of the definitions of the API, so that
     // we don't implement every single thing
-    std::queue<Data*> _data;
+    std::queue<Data> _data;
     std::mutex _mtx;
 
     std::condition_variable _cv;

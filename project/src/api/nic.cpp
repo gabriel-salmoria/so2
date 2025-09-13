@@ -50,7 +50,7 @@ void NIC::receive_thread_loop() {
 
             // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
             // Isso chama o método update() da camada de Protocolo.
-            bool delivered = Observed::notify(proto, &buf);
+            bool delivered = Observed::notify(proto, buf);
 
             // Se nenhum observer estava escutando, nós devemos liberar o buffer.
             if (!delivered) {

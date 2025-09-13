@@ -42,7 +42,7 @@ public:
 
 private:
     // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
-    void update(Port port, Buffer* buf) override;
+    void update(Port port, Buffer buf) override;
 
 private:
     Channel* _channel; // Pointer to the protocol layer below
@@ -81,7 +81,7 @@ bool Communicator<Channel>::receive(Message* message)
 {
     // 1. This is the blocking call. The application thread will sleep here until
     //    the update() method is called by the NIC's thread.
-    Buffer* buf = Observer::updated();
+    Buffer buf = Observer::updated();
     if (!buf) {
         return false;
     }
@@ -98,7 +98,7 @@ bool Communicator<Channel>::receive(Message* message)
 }
 
 template <typename Channel>
-void Communicator<Channel>::update(Port port, Buffer* buf)
+void Communicator<Channel>::update(Port port, Buffer buf)
 {
     // This is the callback from the Protocol layer.
     // We call the base class's update method, which will put the buffer

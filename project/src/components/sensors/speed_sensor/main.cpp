@@ -16,10 +16,10 @@ int main() {
 
         SpeedSensor speed_sensor(101, &comm);
 
-        Port port = speed_sensor.shm_layout->sendRegistration();
+        //Port port = speed_sensor.shm_layout->sendRegistration();
 
-        speed_sensor._port = port;
-        engine._port = port;
+        //speed_sensor._port = port;
+        //engine._port = port;
 
         speed_sensor.start();
 

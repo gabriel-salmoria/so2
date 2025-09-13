@@ -14,6 +14,9 @@ public:
     Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
     void free(Buffer buf) override;
 
+    // getter so the component can know  its port
+    Port getPort() const;
+
 private:
     SharedMemoryLayout* _shm_layout;
     Port _my_port;

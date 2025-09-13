@@ -89,6 +89,9 @@ public:
 
 
 protected:
+    SharedMemoryLayout* shm_layout;
+
+    bool isGateway;
     /**
     * @brief Tracks which component ports are currently in use in the system.
     */

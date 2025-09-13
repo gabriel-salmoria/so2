@@ -94,9 +94,9 @@ public:
 
 private:
     // O método update() é chamado pela NIC quando um pacote chega.
-        void update(typename TheNIC::Protocol_Number prot, Buffer* buf_ptr) override {
+        void update(typename TheNIC::Protocol_Number prot, Buffer buf_ptr) override {
         (void)prot;
-        Buffer buf = *buf_ptr; // Obtém o AbstractBuffer* real
+        Buffer buf = buf_ptr; // Obtém o AbstractBuffer* real
 
         // Agora usamos os métodos da interface para aceder ao payload.
         void* payload = buf->get_payload_ptr();
@@ -109,7 +109,7 @@ private:
         Port dest_port = ntohs(header->dest_port);
 
         // O notify do nosso Observed interno espera um ponteiro para os dados (AbstractBuffer**).
-        if (!_observed.notify(dest_port, &buf)) {
+        if (!_observed.notify(dest_port, buf)) {
             _nic->free(buf);
         }
     }
