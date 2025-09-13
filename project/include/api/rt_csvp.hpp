@@ -15,13 +15,13 @@ public:
     // --- Implementação dos Métodos Virtuais Puros da Classe Protocol ---
 
     // Constrói e envia um pacote do nosso protocolo.
-    int send(Address from, Address to, const void* data, unsigned int size) override;
+    int send(Address& from, Address& to, const void* data, unsigned int size) override;
 
     // Extrai dados de um buffer recebido do nosso protocolo.
-    int receive(Buffer* buf, Address& from, void* data, unsigned int size) override;
+    int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
 
     // Simplesmente chama o free do NIC
-    void free(Buffer* buf);
+    void free(Buffer buf);
 };
 
 #endif // RT_CSVP_HPP

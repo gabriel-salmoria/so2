@@ -340,14 +340,20 @@ struct SharedMemoryLayout {
         return index;
     }
 
-    void readBuffer(DataBuffer &buffer, BufferPos pos) {
-        buffer.phys_port    = this->buffer_pool[pos].phys_port;
-        buffer.port         = this->buffer_pool[pos].port;
-        buffer.data_type    = this->buffer_pool[pos].data_type;
+    // Apenas lê o conteúdo de um buffer, sem o libertar.
+    void readBuffer(DataBuffer& destination, BufferPos source_pos) {
+        // Copia os metadados e o payload.
+        destination.phys_port    = this->buffer_pool[source_pos].phys_port;
+        destination.port         = this->buffer_pool[source_pos].port;
+        destination.data_type    = this->buffer_pool[source_pos].data_type;
+        // Usa std::memcpy para a cópia eficiente do payload.
+        std::memcpy(destination.payload, this->buffer_pool[source_pos].payload, sizeof(destination.payload));
+    }
 
-        std::memcpy(buffer.payload, this->buffer_pool[pos].payload, sizeof(buffer.payload));
-
-        // decrements, if it was the last one, frees the buffer.
+    // Liberta um buffer, decrementando o ref_count.
+    // Se for o último, devolve o buffer ao pool de livres.
+    void releaseBuffer(BufferPos pos) {
+        // Decrementa e, se o valor anterior era 1 (agora é 0), liberta o buffer.
         if (this->buffer_pool[pos].ref_count.fetch_sub(1) == 1) {
             pthread_mutex_lock(&this->free_list_mutex);
 

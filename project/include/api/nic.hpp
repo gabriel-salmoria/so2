@@ -2,12 +2,13 @@
 #define NIC_HPP
 
 #include <thread>
+#include <stdexcept> // Para std::invalid_argument
 
 #include "traits.hpp"
 #include "ethernet.hpp"
 #include "observer_interfaces.hpp"
 #include "engine.hpp"
-#include "buffer.hpp"
+#include "abstract_buffer.hpp"
 
 // Forward-declare o template do Protocolo para quebrar dependências circulares de includes
 template <typename T>
@@ -15,9 +16,9 @@ class Protocol;
 
 // Herda de Ethernet (para definições), Concurrent_Observed (para ser um "publisher")
 // e private Engine (para usar a engine internamente sem expor seus métodos).
-class NIC : public Concurrent_Observed<Buffer<Ethernet::Frame>, Ethernet::Protocol>,
+class NIC : public Concurrent_Observed<AbstractBuffer*, Ethernet::Protocol>,
             public Ethernet
-            // private Engine
+
 {
 public:
     static const unsigned int MTU = sizeof(Ethernet::Frame) - sizeof(Ethernet::Header);
@@ -25,31 +26,31 @@ public:
     // --- Definições de Tipo ---
     typedef Ethernet::Address Address;
     typedef Ethernet::Protocol Protocol_Number;
-    typedef Buffer<Ethernet::Frame> Buffer; // Usa o template global Buffer
-    typedef Concurrent_Observer<Buffer, Protocol_Number> Observer;
-    typedef Concurrent_Observed<Buffer, Protocol_Number> Observed;
+    typedef AbstractBuffer* Buffer; // O "Buffer" da NIC é agora um ponteiro para a interface
+    typedef Concurrent_Observer<AbstractBuffer*, Protocol_Number> Observer;
+    typedef Concurrent_Observed<AbstractBuffer*, Protocol_Number> Observed;
 
 private:
+    Engine* _engine; // Engine genérica pode ser qualquer uma das duas
 
     // A thread dedicada que ficará escutando por pacotes da Engine em background
     std::thread _receive_thread;
 
     // Flag para controlar o ciclo de vida da thread de recebimento
     bool _running = true;
-    Engine* _engine;
 
 public:
     NIC(Engine* engine);
     ~NIC();
 
     // Aloca um buffer para receber/enviar mensagens
-    Buffer* alloc(Address dst, Protocol_Number prot, unsigned int size);
+    Buffer alloc(Address dst, Protocol_Number prot, unsigned int size);
     // Libera um buffer, devolvendo-o para o pool
-    void free(Buffer* buf);
+    void free(Buffer buf);
     // Envia um buffer previamente alocado e preenchido
-    int send(Buffer* buf);
+    int send(Buffer buf);
     // Extrai dados de um buffer previamente recebido
-    int receive(Buffer* buf, Address* src, Address* dst, void* data, unsigned int size);
+    int receive(Buffer buf, Address* src, Address* dst, void* data, unsigned int size);
 
 
     // --- Interface de Conveniência (gerenciamento de buffer automático) ---

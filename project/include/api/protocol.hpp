@@ -3,6 +3,7 @@
 
 #include "ethernet.hpp"
 #include "observer_interfaces.hpp"
+#include "nic.hpp" // Incluir NIC para ter a definição de TheNIC::Buffer
 #include <arpa/inet.h>
 
 // Forward-declara a classe NIC para evitar dependências circulares de includes.
@@ -80,8 +81,8 @@ public:
     virtual ~Protocol() = default;
 
     // Métodos a serem implementados pela classe concreta (ex: RT_CSVP)
-    virtual int send(Address from, Address to, const void* data, unsigned int size) = 0;
-    virtual int receive(Buffer* buf, Address& from, void* data, unsigned int size) = 0;
+    virtual int send(Address& from, Address& to, const void* data, unsigned int size) = 0;
+    virtual int receive(Buffer buf, Address& from, void* data, unsigned int size) = 0;
 
     // Métodos para o Communicator se registrar
     void attach(Observer* obs, Port port) {
@@ -93,22 +94,25 @@ public:
 
 private:
     // O método update() é chamado pela NIC quando um pacote chega.
-    void update(typename TheNIC::Protocol_Number prot, Buffer* buf) override {
-        (void)prot; // Evita warning de parâmetro não utilizado
+        void update(typename TheNIC::Protocol_Number prot, Buffer* buf_ptr) override {
+        (void)prot;
+        Buffer buf = *buf_ptr; // Obtém o AbstractBuffer* real
 
-        // Extrai o header do protocolo para descobrir a porta de destino.
-        Ethernet::Frame* frame = reinterpret_cast<Ethernet::Frame*>(buf->data());
-        Header* header = reinterpret_cast<Header*>(frame->payload);
+        // Agora usamos os métodos da interface para aceder ao payload.
+        void* payload = buf->get_payload_ptr();
+        if (!payload) {
+            _nic->free(buf);
+            return;
+        }
+
+        Header* header = static_cast<Header*>(payload);
         Port dest_port = ntohs(header->dest_port);
 
-        // Notifica o Communicator que está escutando nesta porta.
-        if (!_observed.notify(dest_port, buf)) {
-            // Se ninguém estava escutando, libera o buffer.
+        // O notify do nosso Observed interno espera um ponteiro para os dados (AbstractBuffer**).
+        if (!_observed.notify(dest_port, &buf)) {
             _nic->free(buf);
         }
     }
-
-    
 };
 
 #endif // PROTOCOL_HPP

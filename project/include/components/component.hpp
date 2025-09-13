@@ -21,7 +21,7 @@ public:
     Component(int component_id, const std::string& component_type, Communicator<Protocol>* comm)
     : _id(component_id), _type(component_type), _communicator(comm), _active(false) {
         key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
-        int shmid = shmget(key, sizeof(SharedMemoryLayout), 0666 | IPC_CREAT);
+        int shmid = shmget(key, sizeof(SharedMemoryLayout), 0666 | IPC_CREAT | IPC_EXCL);
         if (shmid < 0) {
             perror("shmget");
         }
