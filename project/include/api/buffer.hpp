@@ -3,8 +3,9 @@
 
 #include <cstddef> // For size_t
 
+class NIC; 
 // Tipos de mensagem para roteamento
-enum class MessageType {
+enum class RouteType {
     INTERNAL,      // Comunicação entre processos internos
     EXTERNAL,      // Comunicação com rede externa
     BROADCAST      // Broadcast interno

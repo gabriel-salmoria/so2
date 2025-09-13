@@ -25,7 +25,7 @@ public:
     // construtor multipas nics
     RT_CSVP(NIC* nic_shared_memory, NIC* nic_raw_socket);
 
-    ~RT_CSVP();
+    //~RT_CSVP();
 
     // --- Implementação dos Métodos Virtuais Puros da Classe Protocol ---
 
@@ -42,16 +42,16 @@ public:
     // --- Métodos para configuração de roteamento
 
     // define qual NIC usar para cada tipo de mensagem (definição feita por indice)
-    void set_routing_policy(MessageType type, uint16_t nic_index);
+    void set_routing_policy(RouteType type, uint16_t nic_index);
     // classifica a mensagem com base nos endereços de origem e destino
-    MessageType classify_by_address(const Address& to);
+    RouteType classify_by_address(const Address& to);
 
     private:
 
     std::vector<NIC*> nics_; // lista de nics disponiveis (0: shared memory, 1: raw socket)
 
     // Mapeamento de políticas de roteamento: tipo de Mensagem -> Índice da NIC em nics_
-    std::unordered_map<MessageType, uint16_t> routing_policy_;
+    std::unordered_map<RouteType, uint16_t> routing_policy_;
     
  
     
@@ -69,7 +69,7 @@ public:
     //    uint16_t dest_port;
     //} __attribute__((packed));
         // Métodos auxiliares
-    NIC* select_nic_by_message_type(MessageType type);
+    NIC* select_nic_by_message_type(RouteType type);
 
 
 };

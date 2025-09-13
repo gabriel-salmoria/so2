@@ -19,9 +19,9 @@ RT_CSVP::RT_CSVP(NIC* nic)
     nics_.push_back(nic);
 
     //configuração das politicas de roteamento
-    set_routing_policy(MessageType::INTERNAL, 0); // shared memory
-    set_routing_policy(MessageType::EXTERNAL, 0); // raw socket 
-    set_routing_policy(MessageType::BROADCAST, 0); // shared memory 
+    set_routing_policy(RouteType::INTERNAL, 0); // shared memory
+    set_routing_policy(RouteType::EXTERNAL, 0); // raw socket 
+    set_routing_policy(RouteType::BROADCAST, 0); // shared memory 
 
 
     std::cout << "[rt_csvp.cpp - DEBUG] RT_CSVP inicializado com NIC única." << std::endl;
@@ -35,9 +35,9 @@ RT_CSVP::RT_CSVP(NIC* nic_shared_memory, NIC* nic_raw_socket)
     nics_.push_back(nic_raw_socket);    // indice 1
 
     //configuração das politicas de roteamento
-    set_routing_policy(MessageType::INTERNAL, 0); // shared memory
-    set_routing_policy(MessageType::EXTERNAL, 1); // raw socket 
-    set_routing_policy(MessageType::BROADCAST, 0); // shared memory 
+    set_routing_policy(RouteType::INTERNAL, 0); // shared memory
+    set_routing_policy(RouteType::EXTERNAL, 1); // raw socket 
+    set_routing_policy(RouteType::BROADCAST, 0); // shared memory 
 
 
     // registra o protocolo na segunda NIC também, para poder receber pacotes dela
@@ -49,7 +49,7 @@ RT_CSVP::RT_CSVP(NIC* nic_shared_memory, NIC* nic_raw_socket)
 int RT_CSVP::send(Address from, Address to, const void* data, unsigned int size) {
 
     // 1. classifica a mensagem para determinar a rota (interna ou externa)
-    MessageType message_type = classify_by_address(to);
+    RouteType message_type = classify_by_address(to);
 
 
     // 2. seleciona a NIC correta com base na política de roteamento
@@ -117,13 +117,13 @@ int RT_CSVP::receive(Buffer* buf, Address& from, void* data, unsigned int size) 
 void RT_CSVP::free(Buffer* buf) {
     
     NIC* owner = buf->getOwner();
-    owner>free(buf);
+    owner->free(buf);
    
 }
 
 // --- Métodos Auxiliares e de Configuração ---
 
-void RT_CSVP::set_routing_policy(MessageType type, uint16_t nic_index) {
+void RT_CSVP::set_routing_policy(RouteType type, uint16_t nic_index) {
     if (nic_index < nics_.size()) {
         routing_policy_[type] = nic_index;
     } else {
@@ -131,18 +131,18 @@ void RT_CSVP::set_routing_policy(MessageType type, uint16_t nic_index) {
     }
 }
 
-MessageType RT_CSVP::classify_by_address(const Address& to) {
+RouteType RT_CSVP::classify_by_address(const Address& to) {
     Port dest_port = to.port();
 
     // Roteamento com base na porta de destino
     if (dest_port >= EXTERNAL_PORT) {
-        return MessageType::EXTERNAL;
+        return RouteType::EXTERNAL;
     }
     // Qualquer outra porta é considerada interna
-    return MessageType::INTERNAL;
+    return RouteType::INTERNAL;
 }
 
-NIC* RT_CSVP::select_nic_by_message_type(MessageType type) {
+NIC* RT_CSVP::select_nic_by_message_type(RouteType type) {
     auto it = routing_policy_.find(type);
     if (it != routing_policy_.end()) {
         uint16_t nic_index = it->second;

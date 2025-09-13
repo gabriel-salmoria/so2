@@ -1,7 +1,7 @@
 include project.config
 
 CXX       = riscv64-linux-gnu-g++
-CXXFLAGS  = -std=c++17 -MMD -MP -static -I$(INCLUDE_DIR)
+CXXFLAGS  = -std=c++17 -MMD -MP -static -fpermissive -I$(INCLUDE_DIR)
 LDFLAGS   = -static
 AR        = riscv64-linux-gnu-ar
 
