@@ -2,8 +2,10 @@
 #define COMMUNICATOR_HPP
 
 #include "observer_interfaces.hpp"
-#include "message.hpp" 
-#include "ethernet.hpp" 
+#include "message.hpp"
+#include "ethernet.hpp"
+
+#include <iostream>
 
 // Forward-declare the Channel template (your Protocol class)
 template <typename T>
@@ -58,7 +60,7 @@ Communicator<Channel>::Communicator(Channel* channel, const Address& address)
     : _channel(channel), _address(address)
 {
     // Subscribe using the port from our full address.
-    _channel->attach(this, _address.port());
+    _channel->attach(this, (Port)1);
 }
 
 template <typename Channel>
@@ -81,10 +83,15 @@ bool Communicator<Channel>::receive(Message* message)
 {
     // 1. This is the blocking call. The application thread will sleep here until
     //    the update() method is called by the NIC's thread.
+
+    std::cout << "[Communicator] receive called" << std::endl;
     Buffer buf = Observer::updated();
+    std::cout << "[Communicator] AAAAAAAAAAAAAAAAAAAAA FINALLYYYYYYYYYY" << std::endl;
+
     if (!buf) {
         return false;
     }
+
 
     // 2. We have received a buffer. Now, use the channel's utility 'receive' method
     //    to parse the buffer and copy the payload into our message object.
@@ -104,7 +111,7 @@ void Communicator<Channel>::update(Port port, Buffer buf)
     // We call the base class's update method, which will put the buffer
     // in a thread-safe queue and signal the semaphore that the receive()
     // method is waiting on.
-    Observer::update(port, buf);
+    Observer::update((Port)1, buf);
 }
 
 #endif // COMMUNICATOR_HPP

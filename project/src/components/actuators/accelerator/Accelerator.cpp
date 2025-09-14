@@ -33,19 +33,21 @@ void Accelerator::process() {
     }
 }
 
-void Accelerator::handleMessage(const Message& msg_placeholder) {
+void Accelerator::handleMessage(const Message& msg) {
     while(_running) {
-        Message received_msg;
-        received_msg.resize(sizeof(AcceleratorCommandPacket));
 
-        if (_communicator->receive(&received_msg)) {
-            if (received_msg.size() == sizeof(AcceleratorCommandPacket)) {
-                auto* packet = reinterpret_cast<AcceleratorCommandPacket*>(received_msg.data());
-                if (packet->target_id == _id) {
-                    std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
-                    setTarget(packet->target_percentage);
-                }
+        Message my_msg;
+        this->_communicator->receive(&my_msg);
+
+        std::cout << "[" << _id << "] Acelerador: Mensagem recebida." << std::endl;
+
+        auto packet = reinterpret_cast<int*>(my_msg.data());
+        std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << *packet << "%" << std::endl;
+            /*
+            if (packet->target_id == _id) {
+                std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
+                setTarget(packet->target_percentage);
             }
-        }
+            */
     }
 }

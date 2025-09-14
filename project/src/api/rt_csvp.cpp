@@ -50,7 +50,9 @@ int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
 
     // 1. Obtém o payload do buffer através da interface.
     void* payload_ptr = buf->get_payload_ptr();
+    std::cout << "[RT_CSVP] receive: payload_ptr = " << payload_ptr << std::endl;
     if (!payload_ptr) {
+        std::cout << "[RT_CSVP] receive: payload_ptr is null, returning -1." << std::endl;
         return -1;
     }
 

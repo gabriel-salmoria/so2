@@ -43,10 +43,12 @@ void NIC::receive_thread_loop() {
 
         // 2. Bloqueia e espera por um pacote da engine.
         int bytes_read = _engine->receive(buf);
+        std::cout << "NIC: Pacote recebido com " << bytes_read << " bytes." << std::endl;
 
         if (bytes_read > 0) {
             // 4. Inspeciona o frame para descobrir o número do protocolo
-            Protocol_Number proto = buf->get_ether_type();
+            //protocol_number proto = buf->get_ether_type();
+            Protocol_Number proto = Ethernet::RT_CSVP;
 
             // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
             // Isso chama o método update() da camada de Protocolo.
@@ -83,7 +85,7 @@ int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int
 // Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
 int NIC::send(Buffer buf) {
     if (!buf) return -1;
-    
+
     // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
     int bytes_sent = _engine->send(buf);
     _engine->free(buf); // O buffer é sempre libertado após o envio.

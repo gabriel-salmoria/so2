@@ -6,6 +6,8 @@
 #include <mutex>
 #include <condition_variable>
 
+#include <iostream>
+
 
 // Forward declarations (kept for your architecture)
 template <typename T, typename Condition = void>
@@ -87,26 +89,36 @@ public:
     Concurrent_Observer() : _count(0) {}
     ~Concurrent_Observer() {}
 
+
     virtual void update(Condition, Data  d) {
         {
             std::lock_guard<std::mutex> lock(_mtx);
+            std::cout << "[Observer::update] Pushing data, count before: " << _count << std::endl;
             _data.push(d);
             ++_count;
+            std::cout << "[Observer::update] Data pushed, count after: " << _count << std::endl;
         }
         _cv.notify_one();
-
+        std::cout << "[Observer::update] Notified one." << std::endl;
     }
 
-    Data  updated() {
+    Data updated() {
         std::unique_lock<std::mutex> lock(_mtx);
-        _cv.wait(lock, [&]{ return _count > 0; });
+        std::cout << "[Observer::updated] Waiting, count: " << _count << std::endl;
 
+        _cv.wait(lock, [&]{
+            std::cout << "[updated] checking predicate, count=" << _count << std::endl;
+            return _count > 0;
+        });
+
+        std::cout << "[Observer::updated] Woke up, count: " << _count << std::endl;
         Data val = _data.front();
         _data.pop();
         --_count;
-
+        std::cout << "[Observer::updated] Returning data, count after: " << _count << std::endl;
         return val;
     }
+
 
     Condition rank() const { return _rank; }
 
