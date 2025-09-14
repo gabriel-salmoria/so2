@@ -14,11 +14,16 @@ public:
     Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
     void free(Buffer buf) override;
 
+    void subscribe(DataType dataType);
+    void unsubscribe(DataType dataType);
+
     // getter so the component can know  its port
     Port getPort() const;
+    void SetType(DataType type) { _type = type; }
 
 private:
     SharedMemoryLayout* _shm_layout;
+    DataType _type;
     Port _my_port;
 };
 

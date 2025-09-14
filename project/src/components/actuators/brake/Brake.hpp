@@ -1,6 +1,7 @@
 #pragma once
 #include "components/actuator.hpp"
 #include "api/rt_csvp.hpp"
+#include "api/shm_layout.hpp"
 #include <thread>
 
 // Pacote de comando para este atuador

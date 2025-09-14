@@ -34,11 +34,16 @@ constexpr int MAILBOX_CAPACITY = 64;
 
 #define MESSAGE_TYPE_SEND               4
 
-
 using Port = uint8_t;
 using DataType = uint8_t;
 using BufferPos = uint32_t;
 using MessageType = uint8_t;
+
+
+
+// --- Type Definitions ---
+const DataType DATA_TYPE_ACCELERATION = 1;
+const DataType DATA_TYPE_SPEED        = 2;
 
 
 // --- Shared Memory Structures ---

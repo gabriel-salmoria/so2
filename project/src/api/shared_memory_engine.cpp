@@ -48,15 +48,16 @@ Port SharedMemoryEngine::getPort() const {
 Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
     // Esta função aloca um buffer do pool partilhado.
     // 'dst' e 'prot' são ignorados, pois o roteamento é feito pelo Gateway.
-    
+
     // 1. Usa a função getBuffer() do shm_layout para obter um índice de buffer livre.
     BufferPos buffer_index = _shm_layout->getBuffer();
 
     // 2. Obtém um ponteiro para o DataBuffer real.
     DataBuffer* data_buffer_ptr = &_shm_layout->buffer_pool[buffer_index];
-    
+
     // Preenche a porta de origem no buffer, para que o Gateway saiba quem enviou.
     data_buffer_ptr->port = _my_port;
+    data_buffer_ptr->data_type = _type;
 
     // 3. Cria e retorna o wrapper que implementa a interface AbstractBuffer.
     return new ShmBufferWrapper(data_buffer_ptr);
@@ -73,7 +74,7 @@ void SharedMemoryEngine::free(Buffer buf) {
         // Chama a função do layout que decrementa o ref_count e liberta se necessário.
         _shm_layout->releaseBuffer(buffer_index);
     }
-    
+
     // Apaga o objeto C++ do wrapper.
     delete concrete_buf;
 }
@@ -122,4 +123,13 @@ int SharedMemoryEngine::receive(Buffer buf) {
 
     // 5. Retorna o tamanho da mensagem útil para a NIC.
     return message_size;
+}
+
+
+void SharedMemoryEngine::subscribe(DataType dataType){
+    this->_shm_layout->sendSubscribe(_my_port, dataType);
+}
+
+void SharedMemoryEngine::unsubscribe(DataType dataType){
+    this->_shm_layout->sendUnsubscribe(_my_port, dataType);
 }

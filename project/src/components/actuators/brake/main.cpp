@@ -6,7 +6,8 @@
 
 int main() {
     try {
-        SharedMemoryEngine engine;
+        /*        SharedMemoryEngine engine;
+        engine.subscribe(DATA_TYPE_SPEED);
         NIC nic(&engine);
 
         RT_CSVP channel(&nic);
@@ -16,15 +17,11 @@ int main() {
         Communicator<RT_CSVP> comm(&channel, actuator_address);
 
         Brake Brake(201, &comm);
-        //Port port = Brake.shm_layout->sendRegistration();
-        std::cout << "Porta recebida pelo Brake: " << (int)engine.getPort() << std::endl;
-
-        //Brake._port = port;
-        //engine._port = port;
 
         Brake.start();
 
         std::promise<void>().get_future().wait();
+        */
 
     } catch (const std::exception& e) {
         std::cerr << "Erro no processo Brake: " << e.what() << std::endl;
