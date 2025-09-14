@@ -2,6 +2,13 @@
 #include <iostream>
 #include <cstring>
 
+// Pacote de dados específico para este sensor
+struct AccelerationDataPacket {
+
+    int sensor_id;
+    float Acceleration_ms2;
+} __attribute__((packed));
+
 // --- Construtor e Destrutor ---
 
 NIC::NIC(Engine* engine)
@@ -34,7 +41,7 @@ void NIC::receive_thread_loop() {
     std::cout << "NIC: Thread de recebimento iniciada." << std::endl;
     while (_running) {
         // 1. Pega um buffer para o recebimento (buffer pode ser de qualquer tipo)
-        Buffer buf = _engine->alloc(Address(), 0, 0);
+        Buffer buf = _engine->alloc(Address(), 0, 1500);
         // Caso não tenha buffer vazio, ela espera e tenta de novo
         if (!buf) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10)); // Pool vazio, aguarda um pouco
@@ -68,8 +75,9 @@ void NIC::receive_thread_loop() {
 
 // --- Métodos de Envio ---
 
-// Envio de frame com gerenciamento de buffer automatico (Interface de Conveniência)
+// METODO NAO IMPLEMENTADO
 int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
+    /*
     // Pega um buffer vazio, já informando o destino e o protocolo
     Buffer buf = this->alloc(dest, prot, size);
         if (!buf) {
@@ -80,7 +88,9 @@ int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int
     buf->set_payload_size(size);
 
     return this->send(buf);
-}
+    */  return -1; // Placeholder
+    }
+
 
 // Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
 int NIC::send(Buffer buf) {
@@ -88,9 +98,15 @@ int NIC::send(Buffer buf) {
 
     // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
     int bytes_sent = _engine->send(buf);
-    _engine->free(buf); // O buffer é sempre libertado após o envio.
+
+    // get base pointer as bytes
+    auto base = reinterpret_cast<std::uint8_t*>(buf->get_payload_ptr());
+    auto ptr = base + sizeof(Header);
+    auto packet = reinterpret_cast<const AccelerationDataPacket*>(ptr);
+    std::cout << "[Accel] sensor_id=" << packet->sensor_id << " accel=" << packet->Acceleration_ms2 << " m/s^2" << std::endl;
     return bytes_sent;
 }
+
 
 // --- Métodos de Gerenciamento de Buffer ---
 

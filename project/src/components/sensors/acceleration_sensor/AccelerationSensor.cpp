@@ -24,6 +24,10 @@ void AccelerationSensor::shutdown() {
 void AccelerationSensor::process() {
     while (_running) {
         float new_Acceleration = read();
+        while (new_Acceleration < 0) {
+            new_Acceleration = read();
+        }
+
         std::cout << "[" << _id << "] AccelerationSensor leu: " << new_Acceleration << " km/h." << std::endl;
 
         AccelerationDataPacket packet;
