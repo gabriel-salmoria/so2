@@ -1,4 +1,6 @@
 #include "Accelerator.hpp"
+#include "api/packets.hpp"
+
 #include <iostream>
 #include <chrono>
 

@@ -2,14 +2,16 @@
 #include "api/nic.hpp"
 #include "api/shared_memory_engine.hpp"
 #include "api/rt_csvp.hpp"
+#include "api/packets.hpp"
+
 #include <future>
 
 int main() {
     try {
         SharedMemoryEngine engine;
-        engine.subscribe(DATA_TYPE_SPEED);
-        NIC nic(&engine);
+        engine.subscribe(SPEED_INFO);
 
+        NIC nic(&engine);
         RT_CSVP channel(&nic);
 
         const RT_CSVP::Port ACTUATOR_PORT = 3002;
@@ -17,7 +19,6 @@ int main() {
         Communicator<RT_CSVP> comm(&channel, actuator_address);
 
         Brake Brake(201, &comm);
-
         Brake.start();
 
         std::promise<void>().get_future().wait();

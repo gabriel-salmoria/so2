@@ -3,12 +3,6 @@
 #include "api/rt_csvp.hpp"
 #include <thread>
 
-// Pacote de dados específico para este sensor
-struct AccelerationDataPacket {
-
-    int sensor_id;
-    float Acceleration_ms2;
-} __attribute__((packed));
 
 class AccelerationSensor : public Sensor<RT_CSVP> {
 public:

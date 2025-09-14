@@ -1,14 +1,16 @@
 #include "AccelerationSensor.hpp"
 #include "api/nic.hpp"
 #include "api/shared_memory_engine.hpp"
-#include "api/shm_layout.hpp"
+
+#include "api/packets.hpp"
 #include "api/rt_csvp.hpp"
+
 #include <future>
 
 int main() {
     try {
         SharedMemoryEngine engine;
-        engine.SetType(DATA_TYPE_ACCELERATION);
+        engine.SetType(ACCELERATION_INFO);
         NIC nic(&engine);
         RT_CSVP channel(&nic);
 

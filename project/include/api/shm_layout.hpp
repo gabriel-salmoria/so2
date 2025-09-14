@@ -6,7 +6,6 @@
 #include <semaphore.h> // For the semaphores shared between processes
 #include <iostream>
 
-#include "buffer.hpp"
 #include "traits.hpp" // To access the MTU
 
 // --- Configurable Constants ---
@@ -28,23 +27,14 @@ constexpr int MAILBOX_CAPACITY = 64;
 
 #define MESSAGE_TYPE_REGISTER           0
 #define MESSAGE_TYPE_UNREGISTER         1
-
 #define MESSAGE_TYPE_SUBSCRIBE          2
 #define MESSAGE_TYPE_UNSUBSCRIBE        3
-
 #define MESSAGE_TYPE_SEND               4
 
 using Port = uint8_t;
 using DataType = uint8_t;
 using BufferPos = uint32_t;
 using MessageType = uint8_t;
-
-
-
-// --- Type Definitions ---
-const DataType DATA_TYPE_ACCELERATION = 1;
-const DataType DATA_TYPE_SPEED        = 2;
-
 
 // --- Shared Memory Structures ---
 

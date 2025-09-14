@@ -3,12 +3,6 @@
 #include "api/rt_csvp.hpp"
 #include <thread>
 
-// Pacote de comando para este atuador
-struct AcceleratorCommandPacket {
-    int target_id;
-    float target_percentage; // Ex: 0.0 a 100.0
-} __attribute__((packed));
-
 class Accelerator : public Actuator<RT_CSVP> {
 public:
     Accelerator(int id, Communicator<RT_CSVP>* comm);

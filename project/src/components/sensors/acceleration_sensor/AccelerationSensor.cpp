@@ -1,4 +1,6 @@
 #include "AccelerationSensor.hpp"
+#include "api/packets.hpp"
+
 #include <iostream>
 #include <random>
 #include <chrono>

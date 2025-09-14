@@ -4,11 +4,6 @@
 #include "api/shm_layout.hpp"
 #include <thread>
 
-// Pacote de comando para este atuador
-struct BrakeCommandPacket {
-    int target_id;
-    float target_percentage; // Ex: 0.0 a 100.0
-} __attribute__((packed));
 
 class Brake : public Actuator<RT_CSVP> {
 public:

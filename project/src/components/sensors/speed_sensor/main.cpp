@@ -2,12 +2,14 @@
 #include "api/nic.hpp"
 #include "api/shared_memory_engine.hpp"
 #include "api/rt_csvp.hpp"
+#include "api/packets.hpp"
+
 #include <future>
 
 int main() {
     try {
         SharedMemoryEngine engine;
-        engine.SetType(DATA_TYPE_SPEED);
+        engine.SetType(SPEED_INFO);
         NIC nic(&engine);
         RT_CSVP channel(&nic);
 
