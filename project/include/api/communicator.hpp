@@ -83,15 +83,11 @@ bool Communicator<Channel>::receive(Message* message)
 {
     // 1. This is the blocking call. The application thread will sleep here until
     //    the update() method is called by the NIC's thread.
-
-    std::cout << "[Communicator] receive called" << std::endl;
     Buffer buf = Observer::updated();
-    std::cout << "[Communicator] AAAAAAAAAAAAAAAAAAAAA FINALLYYYYYYYYYY" << std::endl;
 
     if (!buf) {
         return false;
     }
-
 
     // 2. We have received a buffer. Now, use the channel's utility 'receive' method
     //    to parse the buffer and copy the payload into our message object.

@@ -6,7 +6,7 @@
 
 int main() {
     try {
-        /*        SharedMemoryEngine engine;
+        SharedMemoryEngine engine;
         engine.SetType(DATA_TYPE_SPEED);
         NIC nic(&engine);
         RT_CSVP channel(&nic);
@@ -21,7 +21,6 @@ int main() {
 
         // Mantém o processo principal vivo
         std::promise<void>().get_future().wait();
-        */
 
     } catch (const std::exception& e) {
         std::cerr << "Erro no processo SpeedSensor: " << e.what() << std::endl;

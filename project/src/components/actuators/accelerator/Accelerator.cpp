@@ -29,7 +29,7 @@ void Accelerator::process() {
 
         std::cout << "[" << _id << "] Acelerador: Estado Atual=" << current_state
                   << "%, Alvo=" << target_state << "%" << std::endl;
-        std::this_thread::sleep_for(std::chrono::milliseconds(1'000));
+        std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
     }
 }
 
@@ -40,12 +40,8 @@ void Accelerator::handleMessage(const Message& msg) {
         my_msg.resize(1500);
         this->_communicator->receive(&my_msg);
 
-        std::cout << "[" << _id << "] Acelerador: Mensagem recebida." << std::endl;
-
-
         auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
         std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
-        std::cout << "[" << _id << "] Acelerador: ID do alvo na mensagem: " << packet->target_id << std::endl;
         this->target_state = packet->target_percentage;
     }
 }

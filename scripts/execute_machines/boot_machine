@@ -67,10 +67,10 @@ boot_multiple_machines() {
         sleep 0.1
     done
 
-    echo "Removing parallel barrier, launching all VMs in 3 seconds..."
-    sleep 3
+    echo "Removing parallel barrier, launching all VMs..."
+    sleep 1
     for i in $(seq 0 $((n-1))); do
-        echo "cont" | socat - UNIX-CONNECT:/tmp/qemu-$i.monitor
+        echo "cont" | ncat -U /tmp/qemu-$i.monitor
     done
 
 

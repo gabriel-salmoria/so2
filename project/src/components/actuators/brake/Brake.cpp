@@ -28,7 +28,7 @@ void Brake::process() {
 
         std::cout << "[" << _id << "] Brake: Estado Atual=" << current_state
                   << "%, Alvo=" << target_state << "%" << std::endl;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5'000));
+        std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
     }
 }
 
@@ -37,14 +37,10 @@ void Brake::handleMessage(const Message& msg_placeholder) {
         Message received_msg;
         received_msg.resize(sizeof(BrakeCommandPacket));
 
-        if (_communicator->receive(&received_msg)) {
-            if (received_msg.size() == sizeof(BrakeCommandPacket)) {
-                auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());
-                if (packet->target_id == _id) {
-                    std::cout << "[" << _id << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
-                    setTarget(packet->target_percentage);
-                }
-            }
-        }
+        _communicator->receive(&received_msg);
+
+        auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());
+        std::cout << "[" << _id << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
+        setTarget(packet->target_percentage);
     }
 }

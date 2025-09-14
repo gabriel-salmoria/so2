@@ -165,7 +165,6 @@ struct GatewayMailbox {
     void sendRequest(GatewayRequest req) {
         sem_wait(&this->slots_available);
         pthread_mutex_lock(&this->mailbox_mutex);
-        std::cout << "Sending request at head: " << this->head << std::endl;
         this->buffer_indices[this->head] = req;
         this->head = (this->head + 1) % MAILBOX_CAPACITY;
         pthread_mutex_unlock(&this->mailbox_mutex);
@@ -175,7 +174,6 @@ struct GatewayMailbox {
 
     GatewayRequest getRequest() {
         pthread_mutex_lock(&this->mailbox_mutex);
-        std::cout << "Getting request at tail: " << this->tail << std::endl;
 
         GatewayRequest req = this->buffer_indices[this->tail];
         this->tail = (this->tail + 1) % MAILBOX_CAPACITY;

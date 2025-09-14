@@ -15,22 +15,18 @@ SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
     // mas vamos mantê-la para que a Engine seja autónoma.
     key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
     if (key == -1) {
-        throw std::runtime_error("SharedMemoryEngine: Falha ao gerar chave com ftok().");
     }
     int shmid = shmget(key, 0, 0); // Obtém o ID sem criar
     if (shmid == -1) {
-        throw std::runtime_error("SharedMemoryEngine: Falha ao obter shmid. O Gateway está a correr?");
     }
     void* temp_ptr = shmat(shmid, nullptr, 0);
     if (temp_ptr == (void*)-1) {
-        throw std::runtime_error("SharedMemoryEngine: Falha ao mapear a memória com shmat().");
     }
     _shm_layout = static_cast<SharedMemoryLayout*>(temp_ptr);
 
     // 2. Regista-se no Gateway usando a função do shm_layout para obter um port.
     _my_port = _shm_layout->sendRegistration();
 
-    std::cout << "[DEBUG] Engine registrada no Gateway com a porta: " << (int)_my_port << std::endl;
 
 }
 
@@ -99,21 +95,18 @@ int SharedMemoryEngine::send(Buffer buf) {
 }
 int SharedMemoryEngine::receive(Buffer buf) {
     if (!buf) {
-        std::cout << "[DEBUG] SharedMemoryEngine::receive: Buffer is null, returning -1." << std::endl;
         return -1;
     }
 
     // 1. Converte o "envelope" que a NIC nos deu para o nosso tipo concreto.
     ShmBufferWrapper* envelope_buf = static_cast<ShmBufferWrapper*>(buf);
 
-    std::cout << "[DEBUG] SharedMemoryEngine::receive: Waiting for message on port " << (int)_my_port << std::endl;
 
     // 2. Espera na nossa mailbox privada por uma notificação do Gateway.
     // A função getMessage() já implementa a lógica de semáforos correta.
     ConsumerMailbox& my_mailbox = _shm_layout->mailboxes[_my_port];
     BufferPos received_buffer_index = my_mailbox.getMessage();
 
-    std::cout << "[DEBUG] SharedMemoryEngine::receive: Received buffer index " << received_buffer_index << std::endl;
 
     // 3. Obtém o ponteiro para o DataBuffer real que o Gateway nos encaminhou.
     DataBuffer* received_data_ptr = &_shm_layout->buffer_pool[received_buffer_index];
@@ -129,7 +122,6 @@ int SharedMemoryEngine::receive(Buffer buf) {
     unsigned int message_size = Traits<RT_CSVP>::MTU; // Provisório
     envelope_buf->set_payload_size(message_size);
 
-    std::cout << "[DEBUG] SharedMemoryEngine::receive: Envelope initialized, payload size set to " << message_size << std::endl;
 
     // 5. Retorna o tamanho da mensagem útil para a NIC.
     return message_size;

@@ -109,11 +109,9 @@ private:
         Header* header = static_cast<Header*>(payload);
         Port dest_port = ntohs(header->dest_port);
 
-        std::cout << "Protocol: Pacote recebido para a porta " << (int)dest_port << std::endl;
 
         // O notify do nosso Observed interno espera um ponteiro para os dados (AbstractBuffer**).
         if (!_observed.notify((Port)1, buf)) {
-            std::cout << "Protocol: Nenhum observer para a porta " << (int)dest_port << ", liberando buffer." << std::endl;
             _nic->free(buf);
         }
     }

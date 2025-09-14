@@ -6,7 +6,7 @@
 
 int main() {
     try {
-        /*        SharedMemoryEngine engine;
+        SharedMemoryEngine engine;
         engine.subscribe(DATA_TYPE_SPEED);
         NIC nic(&engine);
 
@@ -21,7 +21,6 @@ int main() {
         Brake.start();
 
         std::promise<void>().get_future().wait();
-        */
 
     } catch (const std::exception& e) {
         std::cerr << "Erro no processo Brake: " << e.what() << std::endl;

@@ -2,13 +2,6 @@
 #include <iostream>
 #include <cstring>
 
-// Pacote de dados específico para este sensor
-struct AccelerationDataPacket {
-
-    int sensor_id;
-    float Acceleration_ms2;
-} __attribute__((packed));
-
 // --- Construtor e Destrutor ---
 
 NIC::NIC(Engine* engine)
@@ -50,7 +43,6 @@ void NIC::receive_thread_loop() {
 
         // 2. Bloqueia e espera por um pacote da engine.
         int bytes_read = _engine->receive(buf);
-        std::cout << "NIC: Pacote recebido com " << bytes_read << " bytes." << std::endl;
 
         if (bytes_read > 0) {
             // 4. Inspeciona o frame para descobrir o número do protocolo
@@ -98,12 +90,6 @@ int NIC::send(Buffer buf) {
 
     // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
     int bytes_sent = _engine->send(buf);
-
-    // get base pointer as bytes
-    auto base = reinterpret_cast<std::uint8_t*>(buf->get_payload_ptr());
-    auto ptr = base + sizeof(Header);
-    auto packet = reinterpret_cast<const AccelerationDataPacket*>(ptr);
-    std::cout << "[Accel] sensor_id=" << packet->sensor_id << " accel=" << packet->Acceleration_ms2 << " m/s^2" << std::endl;
     return bytes_sent;
 }
 

@@ -46,7 +46,7 @@ void SpeedSensor::handleMessage(const Message& msg) {
 float SpeedSensor::read() {
     std::random_device rd;
     std::mt19937 gen(rd());
-    std::uniform_real_distribution<> distrib(80.0, 130.0);
+    std::uniform_real_distribution<> distrib(50.0, 100.0);
     last_reading = distrib(gen);
     return last_reading;
 }
