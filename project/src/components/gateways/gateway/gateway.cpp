@@ -4,10 +4,21 @@
 #include <semaphore.h>
 
 
-
-
+#include <stdexcept>
+#include <sys/shm.h>
+#include <iostream>
+#include <fstream>
 
 Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSVP>(gateway_id, "GATEWAY", comm) {
+
+
+    std::ofstream("shmfile").close();
+
+    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
+    int shmid = shmget(key, sizeof(SharedMemoryLayout), IPC_CREAT | 0666);
+    void* shm_ptr = shmat(shmid, nullptr, 0);
+    shm_layout = static_cast<SharedMemoryLayout*>(shm_ptr);
+
 
     if (!this->shm_layout) {
         throw std::runtime_error("Gateway: Shared memory layout is null.");

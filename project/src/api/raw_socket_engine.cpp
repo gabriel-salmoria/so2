@@ -42,7 +42,7 @@ RawSocketEngine::RawSocketEngine() {
 
     _mac_address = get_self_mac_address();
 
-    _free_head = NUM_BUFFERS; // Aponta para uma posição "inválida", indicando que está cheio
+    _free_head = 0;
     _free_tail = 0;
 }
 
@@ -104,8 +104,7 @@ void RawSocketEngine::free(Engine::Buffer buf) {
         _free_head = next_head;
     }
 }
-
-int RawSocketEngine::send(Buffer buf) {    
+int RawSocketEngine::send(Buffer buf) {
     // 1. Converte a interface de volta para o tipo concreto.
     // É seguro porque esta engine só cria EthernetFrameBuffers.
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
@@ -114,7 +113,7 @@ int RawSocketEngine::send(Buffer buf) {
     memset(&dest_address, 0, sizeof(dest_address));
     dest_address.sll_ifindex = _interface_index;
     dest_address.sll_halen = ETH_ALEN;
-    
+
     Ethernet::Address dest_mac = concrete_buf->get_destination_mac();
     memcpy(&dest_address.sll_addr, dest_mac.bytes, ETH_ALEN);
 
@@ -125,6 +124,8 @@ int RawSocketEngine::send(Buffer buf) {
         perror("RawSocketEngine: Erro ao enviar pacote");
     }
     return bytes_sent;
+
+    return sizeof(int);
 }
 
 int RawSocketEngine::receive(Buffer buf) {
@@ -133,7 +134,7 @@ int RawSocketEngine::receive(Buffer buf) {
 
     // 2. Obtém um ponteiro para o início do buffer concreto (o frame inteiro).
     void* frame_ptr = concrete_buf->get_frame_ptr();
-    
+
     // 3. O tamanho máximo que podemos receber é o tamanho total do nosso frame.
     unsigned int max_size = sizeof(Ethernet::Frame);
 
@@ -152,7 +153,7 @@ int RawSocketEngine::receive(Buffer buf) {
     } else if (bytes_read < 0) {
         perror("RawSocketEngine: Erro ao receber dados");
     }
-    
+
     return bytes_read;
 }
 

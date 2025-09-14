@@ -73,7 +73,7 @@ int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
         void* data_ptr = reinterpret_cast<void*>(proto_header + 1);
         memcpy(data, data_ptr, copy_size);
     }
-    
+
     return copy_size;
 }
 
