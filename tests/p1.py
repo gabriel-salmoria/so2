@@ -133,8 +133,12 @@ if __name__ == "__main__":
         # 2. O desvio padrão é a raiz quadrada da variância
         std_dev = math.sqrt(variance)
 
+        median = sorted(rtts)[n // 2] if n % 2 == 1 else \
+                 (sorted(rtts)[n // 2 - 1] + sorted(rtts)[n // 2]) / 2
+
         print(f"\nMeasured {n} RTTs.", end=" ")
-        print(f"Median = {avg*1000:.3f} ms", end="; ")
+        print(f"Average= {avg*1000:.3f} ms", end="; ")
+        print(f"Median = {median*1000:.3f} ms", end="; ")
         print(f"Standard Deviation = {std_dev*1000:.3f} ms.")
     else:
-        print("\nNão foram encontrados RTTs para medir.")
+        print("\nRTTs mot found.")
