@@ -203,11 +203,6 @@ void Gateway::RTTReceiver(){
 
         AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
 
-        // Não processa pacotes enviados por nós mesmos
-        if (memcmp(packet->sender_mac, this->_communicator->getAddress().paddr().bytes, 6) == 0) {
-            continue;
-        }
-
         std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag << std::endl;
 
         if (packet->new_flag == 1) {

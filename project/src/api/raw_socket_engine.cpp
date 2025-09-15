@@ -49,23 +49,18 @@ RawSocketEngine::RawSocketEngine() {
 }
 
 RawSocketEngine::~RawSocketEngine() {
-    std::cout << "[RawSocketEngine] Destructor called." << std::endl;
     if (_socket_fd >= 0) {
         close(_socket_fd);
-        std::cout << "[RawSocketEngine] Socket closed successfully." << std::endl;
     } else {
-        std::cout << "[RawSocketEngine] Failed closing socket, beware of memory leaks." << std::endl;
     }
 }
 
 
 Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
-    std::cout << "[RawSocketEngine] alloc called." << std::endl;
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         // Verifica se há buffer disponivel (cabeca e cauda na mesma posicao)
         if (_pool_tail == _pool_head) {
-            std::cout << "[RawSocketEngine] alloc: No free buffer available." << std::endl;
             return nullptr;
         }
 
@@ -80,15 +75,12 @@ Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Numb
         buf->set_ether_type(htons(prot));
         buf->set_payload_size(size);
 
-        std::cout << "[RawSocketEngine] alloc: Buffer allocated." << std::endl;
         return buf;
     }
 }
 
 void RawSocketEngine::free(Engine::Buffer buf) {
-    std::cout << "[RawSocketEngine] free called." << std::endl;
     if (!buf) {
-        std::cout << "[RawSocketEngine] free: Null buffer, nothing to free." << std::endl;
         return;
     }
 
@@ -98,7 +90,6 @@ void RawSocketEngine::free(Engine::Buffer buf) {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         unsigned int next_head = (_pool_head + 1) % NUM_BUFFERS;
         if (next_head == _pool_tail) {
-            std::cerr << "[RawSocketEngine] Error: Pool de buffers livres cheio!" << std::endl;
             return;
         }
 
@@ -106,15 +97,12 @@ void RawSocketEngine::free(Engine::Buffer buf) {
         _buffer_pool[_pool_head] = *concrete_buf;
         // Avança a cabeça, dando a volta no final do array.
         _pool_head = next_head;
-        std::cout << "[RawSocketEngine] free: Buffer returned to pool." << std::endl;
     }
 }
 
 int RawSocketEngine::send(Buffer buf) {
-    std::cout << "[RawSocketEngine] send called." << std::endl;
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
-    std::cout << "[RawSocketEngine] Enviando pacote de tamanho " << concrete_buf->get_frame_size() << " bytes." << std::endl;
 
     struct sockaddr_ll dest_address;
     memset(&dest_address, 0, sizeof(dest_address));
@@ -130,7 +118,6 @@ int RawSocketEngine::send(Buffer buf) {
     if (bytes_sent < 0) {
         perror("[RawSocketEngine] Erro ao enviar pacote");
     } else {
-        std::cout << "[RawSocketEngine] send: Sent " << bytes_sent << " bytes." << std::endl;
     }
     return bytes_sent;
 
@@ -138,7 +125,6 @@ int RawSocketEngine::send(Buffer buf) {
 }
 
 int RawSocketEngine::receive(Buffer buf) {
-    std::cout << "[RawSocketEngine] receive called." << std::endl;
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
     void* frame_ptr = concrete_buf->get_frame_ptr();
@@ -152,6 +138,7 @@ int RawSocketEngine::receive(Buffer buf) {
 
         Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
         if (frame->mac_source == _mac_address) continue;
+        break;
     }
 
 
@@ -162,16 +149,13 @@ int RawSocketEngine::receive(Buffer buf) {
         } else {
             concrete_buf->set_payload_size(0);
         }
-        std::cout << "[RawSocketEngine] receive: Received " << bytes_read << " bytes." << std::endl;
     } else if (bytes_read < 0) {
-        std::cout << "[RawSocketEngine] Erro ao receber dados";
     }
 
     return bytes_read;
 }
 
 Engine::Address RawSocketEngine::get_self_mac_address() {
-    std::cout << "[RawSocketEngine] get_self_mac_address called." << std::endl;
     char interface_name[] = "eth0";
 
     char path[256];
