@@ -30,19 +30,15 @@ private:
     Address _mac_address;
 
     // --- Pool de Buffers Privado com Ring Buffer ---
-    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS;
+    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS + 500;
 
     // A memória para os objetos de buffer concretos continua pré-alocada.
     EthernetFrameBuffer _buffer_pool[NUM_BUFFERS];
-    
-    // Array de ponteiros que atuará como o nosso ring buffer para buffers livres.
-    EthernetFrameBuffer* _free_buffers_ring[NUM_BUFFERS];
-    
-    // Índices para a cabeça e cauda do ring buffer.
-    unsigned int _free_head;
-    unsigned int _free_tail;
 
-    std::mutex _pool_mutex; 
+    unsigned int _pool_head = 1;
+    unsigned int _pool_tail = 0;
+
+    std::mutex _pool_mutex;
 };
 
 #endif // RAW_SOCKET_ENGINE_HPP

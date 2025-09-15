@@ -143,7 +143,7 @@ int Gateway::handleMessageRequest(GatewayRequest req) {
         return -1;
     }
 
-    buffer.ref_count.store(this->consumers[data_type].size());
+    buffer.ref_count.store(this->consumers[data_type].size()+1);
 
     for (Port consumer_port : this->consumers[data_type]) {
         this->shm_layout->mailboxes[consumer_port].sendMessage(req.buffer_index);
@@ -169,7 +169,7 @@ void Gateway::RTTSender(){
     std::random_device rd;
     std::mt19937 gen(rd());
     std::uniform_int_distribution<> value_dist(1, 10000);
-    std::uniform_int_distribution<> sleep_dist(2000, 5000);
+    std::uniform_int_distribution<> sleep_dist(3000, 6000);
 
     while (true) {
         AppPacket packet_to_send;
@@ -201,32 +201,29 @@ void Gateway::RTTReceiver(){
         // A chamada receive() do communicator é bloqueante
         bool success = this->_communicator->receive(&incoming_message);
 
-        if (success && incoming_message.size() == sizeof(AppPacket)) {
-            AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
+        AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
 
-            // Não processa pacotes enviados por nós mesmos
-            if (memcmp(packet->sender_mac, this->_communicator->getAddress().paddr().bytes, 6) == 0) {
-                continue;
+        // Não processa pacotes enviados por nós mesmos
+        if (memcmp(packet->sender_mac, this->_communicator->getAddress().paddr().bytes, 6) == 0) {
+            continue;
+        }
+
+        std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag << std::endl;
+
+        if (packet->new_flag == 1) {
+            AppPacket reply_packet;
+
+            auto addr = this->_communicator->getAddress().paddr();
+
+            for (int i = 0; i < 6; ++i) {
+                reply_packet.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
             }
+            reply_packet.new_flag = 0; // Marca como resposta
+            reply_packet.value = packet->value;
 
-            std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag << std::endl;
+            Message reply_message(&reply_packet, sizeof(reply_packet));
 
-            // Lógica de retransmissão
-            if (packet->new_flag == 1) {
-                AppPacket reply_packet;
-
-                auto addr = this->_communicator->getAddress().paddr();
-
-                for (int i = 0; i < 6; ++i) {
-                    reply_packet.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
-                }
-                reply_packet.new_flag = 0; // Marca como resposta
-                reply_packet.value = packet->value;
-
-                Message reply_message(&reply_packet, sizeof(reply_packet));
-
-                this->_communicator->send(&reply_message); // Usa o broadcast para responder
-            }
+            this->_communicator->send(&reply_message); // Usa o broadcast para responder
         }
     }
 }

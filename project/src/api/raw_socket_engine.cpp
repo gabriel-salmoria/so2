@@ -8,8 +8,6 @@
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
-
-// A lógica de inicialização do socket agora é da RawSocketEngine
 RawSocketEngine::RawSocketEngine() {
     // 1. Inicia o socket raw
     _socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
@@ -30,7 +28,7 @@ RawSocketEngine::RawSocketEngine() {
     struct sockaddr_ll socket_address;
     memset(&socket_address, 0, sizeof(socket_address));
     socket_address.sll_family = AF_PACKET;
-    socket_address.sll_protocol = htons(ETH_P_ALL);
+    socket_address.sll_protocol = htons(Ethernet::RT_CSVP);
     socket_address.sll_ifindex = _interface_index;
 
     // 4. Faz o bind do socket com a interface
@@ -42,74 +40,81 @@ RawSocketEngine::RawSocketEngine() {
 
     _mac_address = get_self_mac_address();
 
-    _free_head = 0;
-    _free_tail = 0;
+    for (unsigned int i = 0; i < NUM_BUFFERS; i++){
+         new (&_buffer_pool[i]) EthernetFrameBuffer();
+    }
+
+    _pool_head = 16;
+    _pool_tail = 0;
 }
 
 RawSocketEngine::~RawSocketEngine() {
+    std::cout << "[RawSocketEngine] Destructor called." << std::endl;
     if (_socket_fd >= 0) {
         close(_socket_fd);
-        fprintf(stdout, "Socket closed successfully.");
+        std::cout << "[RawSocketEngine] Socket closed successfully." << std::endl;
     } else {
-        fprintf(stderr, "Failed closing socket, beware of memory leaks.");
+        std::cout << "[RawSocketEngine] Failed closing socket, beware of memory leaks." << std::endl;
     }
 }
 
 
 Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
-    // Protege o pool_mutex com lock para que não tenha acesso simultaneo
+    std::cout << "[RawSocketEngine] alloc called." << std::endl;
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         // Verifica se há buffer disponivel (cabeca e cauda na mesma posicao)
-        if (_free_tail == _free_head) {
+        if (_pool_tail == _pool_head) {
+            std::cout << "[RawSocketEngine] alloc: No free buffer available." << std::endl;
             return nullptr;
         }
 
         // Pega o buffer da posição da cauda.
-        EthernetFrameBuffer* buf = _free_buffers_ring[_free_tail];
+        EthernetFrameBuffer* buf = &_buffer_pool[_pool_tail];
         // Avança a cauda, dando a volta no final do array.
-        _free_tail = (_free_tail + 1) % NUM_BUFFERS;
+        _pool_tail = (_pool_tail + 1) % NUM_BUFFERS;
 
-            // Preenche os cabeçalhos
+        // Preenche os cabeçalhos
         buf->set_destination_mac(dst);
         buf->set_source_mac(_mac_address);
         buf->set_ether_type(htons(prot));
         buf->set_payload_size(size);
 
+        std::cout << "[RawSocketEngine] alloc: Buffer allocated." << std::endl;
         return buf;
     }
 }
 
-// Recebe um buffer livre e adicione de volta a fila
 void RawSocketEngine::free(Engine::Buffer buf) {
-    if (!buf) return;
+    std::cout << "[RawSocketEngine] free called." << std::endl;
+    if (!buf) {
+        std::cout << "[RawSocketEngine] free: Null buffer, nothing to free." << std::endl;
+        return;
+    }
 
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
-        // Condição de buffer cheio: a cabeça está prestes a alcançar a cauda.
-        // (Esta verificação previne a sobreposição, mas num sistema correto não deveria acontecer)
-        unsigned int next_head = (_free_head + 1) % NUM_BUFFERS;
-        if (next_head == _free_tail) {
-            // Erro crítico: a tentar libertar um buffer num pool já cheio.
-            // Isto pode indicar uma fuga de buffers (alguém não libertou) ou um pool demasiado pequeno.
-            std::cerr << "RawSocketEngine Error: Pool de buffers livres cheio!" << std::endl;
+        unsigned int next_head = (_pool_head + 1) % NUM_BUFFERS;
+        if (next_head == _pool_tail) {
+            std::cerr << "[RawSocketEngine] Error: Pool de buffers livres cheio!" << std::endl;
             return;
         }
 
         // Coloca o buffer de volta na posição da cabeça.
-        _free_buffers_ring[_free_head] = concrete_buf;
+        _buffer_pool[_pool_head] = *concrete_buf;
         // Avança a cabeça, dando a volta no final do array.
-        _free_head = next_head;
+        _pool_head = next_head;
+        std::cout << "[RawSocketEngine] free: Buffer returned to pool." << std::endl;
     }
 }
+
 int RawSocketEngine::send(Buffer buf) {
-    // 1. Converte a interface de volta para o tipo concreto.
-    // É seguro porque esta engine só cria EthernetFrameBuffers.
+    std::cout << "[RawSocketEngine] send called." << std::endl;
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
-    std::cout << "RawSocketEngine: Enviando pacote de tamanho " << concrete_buf->get_frame_size() << " bytes." << std::endl;
+    std::cout << "[RawSocketEngine] Enviando pacote de tamanho " << concrete_buf->get_frame_size() << " bytes." << std::endl;
 
     struct sockaddr_ll dest_address;
     memset(&dest_address, 0, sizeof(dest_address));
@@ -123,7 +128,9 @@ int RawSocketEngine::send(Buffer buf) {
                             (struct sockaddr*)&dest_address, sizeof(dest_address));
 
     if (bytes_sent < 0) {
-        perror("RawSocketEngine: Erro ao enviar pacote");
+        perror("[RawSocketEngine] Erro ao enviar pacote");
+    } else {
+        std::cout << "[RawSocketEngine] send: Sent " << bytes_sent << " bytes." << std::endl;
     }
     return bytes_sent;
 
@@ -131,36 +138,40 @@ int RawSocketEngine::send(Buffer buf) {
 }
 
 int RawSocketEngine::receive(Buffer buf) {
-    // 1. Converte a interface para o tipo concreto.
+    std::cout << "[RawSocketEngine] receive called." << std::endl;
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
-    // 2. Obtém um ponteiro para o início do buffer concreto (o frame inteiro).
     void* frame_ptr = concrete_buf->get_frame_ptr();
 
-    // 3. O tamanho máximo que podemos receber é o tamanho total do nosso frame.
     unsigned int max_size = sizeof(Ethernet::Frame);
 
-    // 4. Recebe o pacote diretamente para dentro do nosso buffer.
-    int bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
+    int bytes_read;
+    while (true){
+        int bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
+        if (bytes_read <= 0) continue;
+
+        Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
+        if (frame->mac_source == _mac_address) continue;
+    }
+
 
     if (bytes_read > 0) {
-        // 5. Se a leitura foi bem-sucedida, o buffer já está preenchido (cabeçalho e payload).
-        // Apenas precisamos de definir o tamanho do payload para consistência.
         unsigned int header_size = sizeof(Ethernet::Header);
         if (bytes_read > (int)header_size) {
             concrete_buf->set_payload_size(bytes_read - header_size);
         } else {
             concrete_buf->set_payload_size(0);
         }
+        std::cout << "[RawSocketEngine] receive: Received " << bytes_read << " bytes." << std::endl;
     } else if (bytes_read < 0) {
-        perror("RawSocketEngine: Erro ao receber dados");
+        std::cout << "[RawSocketEngine] Erro ao receber dados";
     }
 
     return bytes_read;
 }
 
-// let the mac be here for now, will still be used for the engine rn.
 Engine::Address RawSocketEngine::get_self_mac_address() {
+    std::cout << "[RawSocketEngine] get_self_mac_address called." << std::endl;
     char interface_name[] = "eth0";
 
     char path[256];
@@ -168,7 +179,7 @@ Engine::Address RawSocketEngine::get_self_mac_address() {
 
     FILE* f = fopen(path, "r");
     if (!f) {
-        perror("NIC Error: Nao foi possivel abrir o arquivo de MAC address");
+        perror("[RawSocketEngine] NIC Error: Nao foi possivel abrir o arquivo de MAC address");
         throw std::runtime_error("Falha ao abrir o arquivo de endereço MAC.");
     }
 
@@ -181,6 +192,7 @@ Engine::Address RawSocketEngine::get_self_mac_address() {
         for (int i = 0; i < 6; ++i) {
             self_address.bytes[i] = static_cast<uint8_t>(mac_parts[i]);
         }
+        std::cout << "[RawSocketEngine] get_self_mac_address: MAC address read successfully." << std::endl;
     } else {
         fclose(f);
         throw std::runtime_error("Falha ao ler o endereço MAC do arquivo.");
