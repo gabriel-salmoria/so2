@@ -6,6 +6,7 @@
 #include "engine.hpp"
 #include "ethernet_buffer.hpp"
 #include "traits.hpp"
+#include <atomic>
 #include <mutex>
 
 class RawSocketEngine : public Engine {
@@ -37,6 +38,7 @@ private:
 
     unsigned int _pool_head = 1;
     unsigned int _pool_tail = 0;
+    std::atomic<uint> _pool_count = 0;
 
     std::mutex _pool_mutex;
 };

@@ -60,7 +60,7 @@ Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Numb
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         // Verifica se há buffer disponivel (cabeca e cauda na mesma posicao)
-        if (_pool_tail == _pool_head) {
+        if (_pool_tail == _pool_head and _pool_count.load() == NUM_BUFFERS) {
             return nullptr;
         }
 
@@ -68,6 +68,7 @@ Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Numb
         EthernetFrameBuffer* buf = &_buffer_pool[_pool_tail];
         // Avança a cauda, dando a volta no final do array.
         _pool_tail = (_pool_tail + 1) % NUM_BUFFERS;
+        _pool_count.fetch_add(1);
 
         // Preenche os cabeçalhos
         buf->set_destination_mac(dst);
@@ -89,7 +90,7 @@ void RawSocketEngine::free(Engine::Buffer buf) {
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         unsigned int next_head = (_pool_head + 1) % NUM_BUFFERS;
-        if (next_head == _pool_tail) {
+        if (next_head == _pool_tail and _pool_count.load() == 0) {
             return;
         }
 
@@ -97,6 +98,7 @@ void RawSocketEngine::free(Engine::Buffer buf) {
         _buffer_pool[_pool_head] = *concrete_buf;
         // Avança a cabeça, dando a volta no final do array.
         _pool_head = next_head;
+        _pool_count.fetch_sub(1);
     }
 }
 
