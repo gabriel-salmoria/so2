@@ -126,21 +126,25 @@ int RawSocketEngine::send(Buffer buf) {
 
 int RawSocketEngine::receive(Buffer buf) {
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
-
     void* frame_ptr = concrete_buf->get_frame_ptr();
-
     unsigned int max_size = sizeof(Ethernet::Frame);
+    int bytes_read = 0;
 
-    int bytes_read;
-    while (true){
-        int bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
-        if (bytes_read <= 0) continue;
+    while (true) {
+        bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
+
+        if (bytes_read <= 0) {
+            // Erro ou timeout, sair do loop
+            break;
+        }
 
         Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
-        if (frame->mac_source == _mac_address) continue;
-        break;
+        if (frame->mac_source != _mac_address) {
+            // Pacote válido de outra máquina, sair do loop para o processar
+            break;
+        }
+        // Se o pacote for nosso, ignorar e continuar no loop
     }
-
 
     if (bytes_read > 0) {
         unsigned int header_size = sizeof(Ethernet::Header);
@@ -150,6 +154,7 @@ int RawSocketEngine::receive(Buffer buf) {
             concrete_buf->set_payload_size(0);
         }
     } else if (bytes_read < 0) {
+        perror("[RawSocketEngine] Erro ao receber dados");
     }
 
     return bytes_read;

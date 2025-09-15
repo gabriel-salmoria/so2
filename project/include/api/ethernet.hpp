@@ -2,9 +2,9 @@
 #define ETHERNET_HPP
 
 #include <cstdint>
-#include <string>   
-#include <cstdio>   
-#include <cstring>  
+#include <string>
+#include <cstdio>
+#include <cstring>
 
 class Ethernet {
 public:
@@ -24,6 +24,14 @@ public:
         bool operator==(const Address& other) const {
             return memcmp(bytes, other.bytes, 6) == 0;
         }
+
+
+        // --- ADICIONE ESTE MÉTODO ---
+        // O operador de desigualdade é simplesmente a negação do de igualdade.
+        bool operator!=(const Address& other) const {
+            return !(*this == other);
+        }
+
 
         // Converte o endereço MAC de 6 bytes para um formato de string imprimível.
         std::string to_string() const {
