@@ -109,6 +109,8 @@ int RawSocketEngine::send(Buffer buf) {
     // É seguro porque esta engine só cria EthernetFrameBuffers.
     EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
+    std::cout << "RawSocketEngine: Enviando pacote de tamanho " << concrete_buf->get_frame_size() << " bytes." << std::endl;
+
     struct sockaddr_ll dest_address;
     memset(&dest_address, 0, sizeof(dest_address));
     dest_address.sll_ifindex = _interface_index;

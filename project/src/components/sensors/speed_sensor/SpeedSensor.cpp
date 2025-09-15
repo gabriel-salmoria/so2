@@ -23,6 +23,7 @@ void SpeedSensor::shutdown() {
 }
 
 void SpeedSensor::process() {
+    std::this_thread::sleep_for(std::chrono::seconds(1));
     while (_running) {
         float new_speed = read();
         long long timestamp = now_ms();

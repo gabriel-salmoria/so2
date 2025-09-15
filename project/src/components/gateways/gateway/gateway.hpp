@@ -4,6 +4,7 @@
 #include <bitset>
 #include <map>
 #include <list>
+#include <thread>
 
 #include "api/shm_layout.hpp"
 
@@ -87,9 +88,15 @@ public:
      */
     int gatewayLoop();
 
+    void RTTSender();
+
+    void RTTReceiver();
+
 
 protected:
     SharedMemoryLayout* shm_layout;
+    std::thread rtt_sender_thread;
+    std::thread rtt_receiver_thread;
 
     bool isGateway;
     /**

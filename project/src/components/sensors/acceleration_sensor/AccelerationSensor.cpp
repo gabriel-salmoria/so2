@@ -24,6 +24,7 @@ void AccelerationSensor::shutdown() {
 }
 
 void AccelerationSensor::process() {
+    std::this_thread::sleep_for(std::chrono::seconds(1));
     while (_running) {
         float new_Acceleration = read();
         long long timestamp = now_ms();

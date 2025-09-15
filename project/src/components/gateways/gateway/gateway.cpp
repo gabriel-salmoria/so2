@@ -1,7 +1,11 @@
 #include "api/rt_csvp.hpp"
 #include "gateway.hpp"
 #include "api/shm_layout.hpp"
+#include "api/packets.hpp"
+
 #include <semaphore.h>
+#include <chrono>
+#include <random>
 
 
 #include <stdexcept>
@@ -151,12 +155,81 @@ int Gateway::handleMessageRequest(GatewayRequest req) {
 
 
 void Gateway::initialize() {
+
+    rtt_sender_thread = std::thread(&Gateway::RTTSender, this);
+    rtt_receiver_thread = std::thread(&Gateway::RTTReceiver, this);
+
     while (true){
         sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
         checkMailbox();
     }
 }
 
+void Gateway::RTTSender(){
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<> value_dist(1, 10000);
+    std::uniform_int_distribution<> sleep_dist(2000, 5000);
+
+    while (true) {
+        AppPacket packet_to_send;
+
+        auto addr = this->_communicator->getAddress().paddr();
+
+        for (int i = 0; i < 6; ++i) {
+            packet_to_send.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
+        }
+
+        packet_to_send.new_flag = 1;
+        packet_to_send.value = value_dist(gen);
+
+        Message message_to_send(&packet_to_send, sizeof(packet_to_send));
+
+        this->_communicator->send(&message_to_send);
+        std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value << std::endl;
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
+    }
+}
+
+
+void Gateway::RTTReceiver(){
+    while (true) {
+        Message incoming_message;
+        incoming_message.resize(sizeof(AppPacket));
+
+        // A chamada receive() do communicator é bloqueante
+        bool success = this->_communicator->receive(&incoming_message);
+
+        if (success && incoming_message.size() == sizeof(AppPacket)) {
+            AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
+
+            // Não processa pacotes enviados por nós mesmos
+            if (memcmp(packet->sender_mac, this->_communicator->getAddress().paddr().bytes, 6) == 0) {
+                continue;
+            }
+
+            std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag << std::endl;
+
+            // Lógica de retransmissão
+            if (packet->new_flag == 1) {
+                AppPacket reply_packet;
+
+                auto addr = this->_communicator->getAddress().paddr();
+
+                for (int i = 0; i < 6; ++i) {
+                    reply_packet.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
+                }
+                reply_packet.new_flag = 0; // Marca como resposta
+                reply_packet.value = packet->value;
+
+                Message reply_message(&reply_packet, sizeof(reply_packet));
+
+                this->_communicator->send(&reply_message); // Usa o broadcast para responder
+            }
+        }
+    }
+}
 
 
 void Gateway::process(){

@@ -7,6 +7,13 @@ const DataType ACCELERATION_INFO    = 1;
 const DataType SPEED_INFO           = 2;
 
 
+struct AppPacket {
+    uint8_t sender_mac[6];
+    uint8_t new_flag; // 1 se novo, 0 se já lido
+    int value;
+} __attribute__((packed));
+
+
 // --- Brake ---
 
 // Pacote de comando para este atuador
@@ -41,6 +48,8 @@ struct AccelerationDataPacket {
     float Acceleration_ms2;
     int timestamp;
 } __attribute__((packed));
+
+
 
 
 // helper function to get current time in milliseconds
