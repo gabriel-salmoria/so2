@@ -42,8 +42,12 @@ void Accelerator::handleMessage(const Message& msg) {
         my_msg.resize(1500);
         this->_communicator->receive(&my_msg);
 
+        long long timestamp = now_ms();
+
         auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
-        std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
+        std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"
+        << " Timestamp: " << timestamp << std::endl;
+
         this->target_state = packet->target_percentage;
     }
 }

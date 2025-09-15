@@ -25,11 +25,14 @@ void SpeedSensor::shutdown() {
 void SpeedSensor::process() {
     while (_running) {
         float new_speed = read();
-        std::cout << "[" << _id << "] SpeedSensor leu: " << new_speed << " km/h." << std::endl;
+        long long timestamp = now_ms();
+        std::cout << "[" << _id << "] SpeedSensor leu: " << new_speed << " km/h."
+        << " Timestamp: " << timestamp << std::endl;
 
         SpeedDataPacket packet;
         packet.sensor_id = _id;
         packet.speed_kmh = new_speed;
+        packet.timestamp = timestamp;
 
         Message msg(&packet, sizeof(packet));
         _communicator->send(&msg);

@@ -40,9 +40,12 @@ void Brake::handleMessage(const Message& msg_placeholder) {
         received_msg.resize(sizeof(BrakeCommandPacket));
 
         _communicator->receive(&received_msg);
+        long long timestamp = now_ms();
 
         auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());
-        std::cout << "[" << _id << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%" << std::endl;
+        std::cout << "[" << _id << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%"
+        " Timestamp: " << timestamp << std::endl;
+
         setTarget(packet->target_percentage);
     }
 }

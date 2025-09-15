@@ -26,15 +26,15 @@ void AccelerationSensor::shutdown() {
 void AccelerationSensor::process() {
     while (_running) {
         float new_Acceleration = read();
-        while (new_Acceleration < 0) {
-            new_Acceleration = read();
-        }
+        long long timestamp = now_ms();
 
-        std::cout << "[" << _id << "] AccelerationSensor leu: " << new_Acceleration << " km/h." << std::endl;
+        std::cout << "[" << _id << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
+        " Timestamp: " << timestamp << std::endl;
 
         AccelerationDataPacket packet;
         packet.sensor_id = _id;
         packet.Acceleration_ms2 = new_Acceleration;
+        packet.timestamp = timestamp;
 
         Message msg(&packet, sizeof(packet));
         _communicator->send(&msg);
@@ -52,7 +52,7 @@ void AccelerationSensor::handleMessage(const Message& msg) {
 float AccelerationSensor::read() {
     std::random_device rd;
     std::mt19937 gen(rd());
-    std::uniform_real_distribution<> distrib(-5.0, 5.0);
+    std::uniform_real_distribution<> distrib(0, 10.0);
     last_reading = distrib(gen);
     return last_reading;
 }

@@ -6,10 +6,8 @@
 
 #include <stdexcept>
 #include <sys/shm.h>
-#include <iostream>
 #include <fstream>
 Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSVP>(gateway_id, "GATEWAY", comm) {
-
 
     std::ofstream("shmfile").close();
 
