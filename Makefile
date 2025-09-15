@@ -34,7 +34,7 @@ $(foreach compdir,$(sort $(dir $(COMPONENT_MAINS))),$(eval $(call component_objs
 all: $(COMMON_LIB) $(COMPONENT_BINS)
 	@echo "==> Build complete!"
 	@scripts/execute $(DEF_MACHINES_NUMBER)
-	@python3 tests/p2.py
+	@python3 tests/run_tests.py
 
 # Common library
 $(COMMON_LIB): $(COMMON_OBJS)

@@ -43,6 +43,6 @@ for key, vals in delays.items():
     if vals:
         median_val = statistics.median(vals)
         std_dev = statistics.stdev(vals) if len(vals) > 1 else 0
-        print(f"{key}: median = {median_val} ms, std dev = {std_dev:.2f} ms")
+        print(f"{key}: Median = {median_val} ms, Standard Deviation = {std_dev:.2f} ms")
     else:
         print(f"{key}: no data found")

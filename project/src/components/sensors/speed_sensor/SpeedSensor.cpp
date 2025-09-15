@@ -23,7 +23,7 @@ void SpeedSensor::shutdown() {
 }
 
 void SpeedSensor::process() {
-    std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     while (_running) {
         float new_speed = read();
         long long timestamp = now_ms();
@@ -39,7 +39,7 @@ void SpeedSensor::process() {
         _communicator->send(&msg);
 
         // Dorme pelo intervalo definido pelo sampling_rate
-        long sleep_duration_ms = static_cast<long>(1000.0f / sampling_rate);
+        long sleep_duration_ms = static_cast<long>(500.0f);
         std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
     }
 }

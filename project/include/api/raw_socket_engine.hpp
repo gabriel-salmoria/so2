@@ -30,7 +30,7 @@ private:
     Address _mac_address;
 
     // --- Pool de Buffers Privado com Ring Buffer ---
-    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS + 500;
+    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS+1000;
 
     // A memória para os objetos de buffer concretos continua pré-alocada.
     EthernetFrameBuffer _buffer_pool[NUM_BUFFERS];

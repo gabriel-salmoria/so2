@@ -16,8 +16,8 @@ struct Traits {};
 // Specialization for our NIC class
 template<>
 struct Traits<NIC> {
-    static const unsigned int SEND_BUFFERS = 16; // Example: 16 buffers for sending
-    static const unsigned int RECEIVE_BUFFERS = 16; // Example: 16 buffers for receiving
+    static const unsigned int SEND_BUFFERS = 64; // Example: 16 buffers for sending
+    static const unsigned int RECEIVE_BUFFERS = 64; // Example: 16 buffers for receiving
 };
 template<>
 struct Traits<RT_CSVP> {

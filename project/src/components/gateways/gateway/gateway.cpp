@@ -169,7 +169,7 @@ void Gateway::RTTSender(){
     std::random_device rd;
     std::mt19937 gen(rd());
     std::uniform_int_distribution<> value_dist(1, 10000);
-    std::uniform_int_distribution<> sleep_dist(3000, 6000);
+    std::uniform_int_distribution<> sleep_dist(2000, 3000);
 
     while (true) {
         AppPacket packet_to_send;

@@ -117,8 +117,8 @@ if __name__ == "__main__":
                 rtt = timestamp - sent_packets[value]
                 rtts.append(rtt)
                 print(
-                    f"[RTT] Valor={value:<5} RTT={rtt*1000:6.3f} ms "
-                    f"(Original @ {sent_packets[value]:.6f}, Resposta @ {timestamp:.6f})"
+                    f"[RTT] Value={value:<5} RTT={rtt*1000:6.3f} ms "
+                    f"(Original @ {sent_packets[value]:.6f}, Response @ {timestamp:.6f})"
                 )
                 # Remove o valor para não o processar novamente
                 del sent_packets[value]
@@ -126,15 +126,15 @@ if __name__ == "__main__":
     if rtts:
         n = len(rtts)
         avg = sum(rtts) / n
-        
+
         # 1. Calcula a variância: a média das diferenças quadradas da média
         variance = sum([(x - avg) ** 2 for x in rtts]) / n
-        
+
         # 2. O desvio padrão é a raiz quadrada da variância
         std_dev = math.sqrt(variance)
 
-        print(f"\nMedidos {n} RTTs.", end=" ")
-        print(f"Média = {avg*1000:.3f} ms", end="; ")
-        print(f"Desvio Padrão = {std_dev*1000:.3f} ms.")
+        print(f"\nMeasured {n} RTTs.", end=" ")
+        print(f"Median = {avg*1000:.3f} ms", end="; ")
+        print(f"Standard Deviation = {std_dev*1000:.3f} ms.")
     else:
         print("\nNão foram encontrados RTTs para medir.")

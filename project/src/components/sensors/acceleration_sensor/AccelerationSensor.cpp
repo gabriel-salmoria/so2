@@ -24,7 +24,7 @@ void AccelerationSensor::shutdown() {
 }
 
 void AccelerationSensor::process() {
-    std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     while (_running) {
         float new_Acceleration = read();
         long long timestamp = now_ms();
@@ -41,7 +41,7 @@ void AccelerationSensor::process() {
         _communicator->send(&msg);
 
         // Dorme pelo intervalo definido pelo sampling_rate
-        long sleep_duration_ms = static_cast<long>(1000.0f / sampling_rate);
+        long sleep_duration_ms = static_cast<long>(500.0);
         std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
     }
 }
