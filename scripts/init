@@ -13,7 +13,7 @@ echo "[BOOT] Booting minimal RT Linux ..."
 # ========================================
 
 # make the dirs so that we can get intel
-mkdir -p /proc /sys /dev
+mkdir -p /proc /sys /dev /lib
 
 # mounting proc so that we get the (possibly) useful stuff
 mount -t proc proc /proc
@@ -39,9 +39,11 @@ echo "[BOOT] ip interface is up"
 #           running components
 # ========================================
 
+# Move or symlink loader
+mv /src/lib/* /lib/
 
 # Directory where component binaries are stored inside the VM
-COMPONENTS_DIR=/src/components
+COMPONENTS_DIR=src/target/components
 SIMULATION_TIME=20
 
 

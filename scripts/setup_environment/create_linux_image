@@ -28,14 +28,15 @@ create_linux_image(){
     # get inside
     cd kernel
 
-    # reads and generates the configuration for riscv
+    # reads and generates the default configuration for riscv
     make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- defconfig
 
-    # enable preemptive scheduler
+    # --- Minimal kernel tweaks ---
+    # Enable preemptive RT scheduler
     scripts/config --enable CONFIG_PREEMPT_RT_FULL
 
-    # compiles the kernel with the amount of cpu cores that we have
-    echo "Will take long and use all cpu cores! Compiling the linux kernel in 3 seconds..."
+    # --- Compile the kernel ---
+    echo "Will take long and use all CPU cores! Compiling the linux kernel..."
     sleep 3
     make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- -j$(nproc)
 

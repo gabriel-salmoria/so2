@@ -42,7 +42,7 @@ create_initramfs() {
         rm -rf *
         cd ..
 
-        cp -r ../target/* src/
+        cp -r ../build/* src/
 
 
         # update init
