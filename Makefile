@@ -9,9 +9,9 @@ TARGET_DIR   := target
 # --- Toolchain and Flags ---
 CXX        := riscv64-linux-gnu-g++
 AR         := riscv64-linux-gnu-ar
-CXXFLAGS   := -std=c++17 -MMD -MP -static -O2
+CXXFLAGS   := -std=c++17 -MMD -MP -static -O2 -ffunction-sections -fdata-sections
 CXXFLAGS   += -I$(INCLUDE_DIR)
-LDFLAGS    := -static
+LDFLAGS    := -static -Wl,--gc-sections -s
 MAKEFLAGS  += --silent
 
 # --- Source Discovery ---

@@ -11,7 +11,7 @@ boot_single_machine(){
     qemu-system-riscv64 \
         -machine virt \
         -nographic \
-        -m 256M \
+        -m 128M \
         -kernel Image \
         -initrd initramfs.cpio \
         -append "console=ttyS0 root=/dev/ram0" \
@@ -39,7 +39,7 @@ boot_multiple_machines() {
             -machine virt \
             -nographic \
             -monitor unix:/tmp/qemu-$i.monitor,server,nowait \
-            -m 256M \
+            -m 128M \
             -kernel Image \
             -initrd initramfs.cpio \
             -append \"initrd=/init\" \
