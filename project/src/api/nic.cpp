@@ -1,6 +1,5 @@
 #include "api/nic.hpp"
 #include <iostream>
-#include <cstring>
 
 // --- Construtor e Destrutor ---
 

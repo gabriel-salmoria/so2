@@ -1,5 +1,5 @@
 #include "AccelerationSensor.hpp"
-#include "api/packets.hpp"
+#include "helpers/packets.hpp"
 
 #include <iostream>
 #include <random>

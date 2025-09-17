@@ -4,8 +4,8 @@
 #include <iostream> // Incluído para std::cout
 
 #include "api/communicator.hpp"
-#include "api/message.hpp"
-#include "api/shm_layout.hpp"
+#include "helpers/message.hpp"
+#include "helpers/shm_layout.hpp"
 
 template<typename Protocol>
 class Component {

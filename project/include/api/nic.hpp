@@ -2,13 +2,13 @@
 #define NIC_HPP
 
 #include <thread>
-#include <stdexcept> // Para std::invalid_argument
 
-#include "traits.hpp"
-#include "ethernet.hpp"
-#include "observer_interfaces.hpp"
-#include "engine.hpp"
-#include "abstract_buffer.hpp"
+#include "helpers/traits.hpp"
+#include "helpers/ethernet.hpp"
+#include "helpers/observer_interfaces.hpp"
+#include "helpers/abstract_buffer.hpp"
+
+#include "api/engine.hpp"
 
 // Forward-declare o template do Protocolo para quebrar dependências circulares de includes
 template <typename T>

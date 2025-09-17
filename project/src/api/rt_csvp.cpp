@@ -1,7 +1,10 @@
-#include "api/rt_csvp.hpp"
-#include "api/traits.hpp"
+
 #include <arpa/inet.h> // Para htons, ntohs
 #include <cstring>     // Para memcpy
+
+#include "api/rt_csvp.hpp"
+#include "helpers/traits.hpp"
+
 
 // O construtor da classe filha (RT_CSVP) chama o construtor da classe base (Protocol).
 // Ele passa o ponteiro da NIC e o número do protocolo obtido do Traits.hpp.

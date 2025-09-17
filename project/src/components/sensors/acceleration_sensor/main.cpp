@@ -2,7 +2,7 @@
 #include "api/nic.hpp"
 #include "api/shared_memory_engine.hpp"
 
-#include "api/packets.hpp"
+#include "helpers/packets.hpp"
 #include "api/rt_csvp.hpp"
 
 #include <future>

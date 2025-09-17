@@ -2,7 +2,7 @@
 #define SHARED_MEMORY_ENGINE_HPP
 
 #include "engine.hpp"
-#include "api/shm_layout.hpp"
+#include "helpers/shm_layout.hpp"
 
 class SharedMemoryEngine : public Engine {
 public:

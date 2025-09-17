@@ -6,7 +6,7 @@
 #include <list>
 #include <thread>
 
-#include "api/shm_layout.hpp"
+#include "helpers/shm_layout.hpp"
 
 
 class Gateway : public Component<RT_CSVP> {

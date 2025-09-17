@@ -12,7 +12,7 @@ CXX        := riscv64-linux-gnu-g++
 AR         := riscv64-linux-gnu-ar
 CXXFLAGS   := -std=c++17 -MMD -MP -O2 -ffunction-sections -fdata-sections
 CXXFLAGS   += -I$(INCLUDE_DIR)
-LDFLAGS    := -Wl,--gc-sections -Wl,-rpath,'$$ORIGIN/../../lib' -s
+LDFLAGS    := -Wl,--gc-sections -Wl,-rpath, -s
 MAKEFLAGS  += --silent -j$(nproc)
 
 # --- Shared Libraries (prebuilt RISC-V toolchain) ---
@@ -26,10 +26,10 @@ COMMON_LIB      := $(TARGET_DIR)/libcommon.a
 COMPONENT_BINS  := $(patsubst $(SRC_DIR)/components/%/main.cpp,$(TARGET_DIR)/components/%/main,$(COMPONENT_MAINS))
 
 # --- Targets ---
-.PHONY: all clean libs deploy
+.PHONY: all clean libs
 
 all: libs $(COMMON_LIB) $(COMPONENT_BINS)
-	@echo "==> Build complete!"
+	@echo "[MAKE] Build complete!"
 	@scripts/execute $(DEF_MACHINES_NUMBER)
 	@python3 tests/run_tests.py
 
@@ -54,7 +54,7 @@ endef
 
 define component_rule
 $2: $1 $(call build_component,$(dir $1)) $(COMMON_LIB)
-	@echo "Building: $(subst $(SRC_DIR)/components/,,$(dir $1))"
+	@echo "[CC] $(subst $(SRC_DIR)/components/,,$(dir $1))"
 	@mkdir -p $$(dir $$@)
 	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $$^ -o $$@
 endef
@@ -62,14 +62,6 @@ endef
 $(foreach main,$(COMPONENT_MAINS), \
   $(eval $(call component_rule,$(main),$(patsubst $(SRC_DIR)/components/%/main.cpp,$(TARGET_DIR)/components/%/main,$(main)))) \
 )
-
-# --- Deploy for VM ---
-.PHONY: deploy
-deploy: all
-	@mkdir -p $(VM_ROOT)/lib
-	@cp -r $(LIB_DIR)/* $(VM_ROOT)/lib/
-	@mkdir -p $(VM_ROOT)/src/components
-	@cp -r $(TARGET_DIR)/components/* $(VM_ROOT)/src/components/
 
 # --- Dependencies ---
 -include $(wildcard $(TARGET_DIR)/**/*.d)

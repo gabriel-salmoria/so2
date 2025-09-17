@@ -1,9 +1,8 @@
 #ifndef SOCKET_ENGINE_HPP
 #define SOCKET_ENGINE_HPP
 
-#include "api/ethernet.hpp"
-#include "api/buffer.hpp"
-#include "api/abstract_buffer.hpp"
+#include "helpers/ethernet.hpp"
+#include "helpers/abstract_buffer.hpp"
 
 #pragma once
 

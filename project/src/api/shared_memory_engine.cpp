@@ -1,7 +1,7 @@
 // Salve como: project/src/api/shared_memory_engine.cpp
 
 #include "api/shared_memory_engine.hpp"
-#include "api/shm_buffer.hpp"
+#include "helpers/shm_buffer.hpp"
 #include <stdexcept>
 #include <sys/shm.h>
 #include <iostream>

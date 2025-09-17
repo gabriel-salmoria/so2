@@ -1,7 +1,7 @@
 #include "api/rt_csvp.hpp"
 #include "gateway.hpp"
-#include "api/shm_layout.hpp"
-#include "api/packets.hpp"
+#include "helpers/shm_layout.hpp"
+#include "helpers/packets.hpp"
 
 #include <semaphore.h>
 #include <chrono>

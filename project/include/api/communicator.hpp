@@ -1,11 +1,9 @@
 #ifndef COMMUNICATOR_HPP
 #define COMMUNICATOR_HPP
 
-#include "observer_interfaces.hpp"
-#include "message.hpp"
-#include "ethernet.hpp"
-
-#include <iostream>
+#include "helpers/observer_interfaces.hpp"
+#include "helpers/message.hpp"
+#include "helpers/ethernet.hpp"
 
 // Forward-declare the Channel template (your Protocol class)
 template <typename T>

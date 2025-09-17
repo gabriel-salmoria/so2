@@ -4,8 +4,8 @@
 #define RAW_SOCKET_ENGINE_HPP
 
 #include "engine.hpp"
-#include "ethernet_buffer.hpp"
-#include "traits.hpp"
+#include "helpers/ethernet_buffer.hpp"
+#include "helpers/traits.hpp"
 #include <atomic>
 #include <mutex>
 

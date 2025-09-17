@@ -1,4 +1,4 @@
-#include "api/raw_socket_engine.hpp"
+
 #include <stdexcept>
 #include <iostream>
 #include <cstring>
@@ -8,6 +8,11 @@
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
+
+
+#include "api/raw_socket_engine.hpp"
+
+
 RawSocketEngine::RawSocketEngine() {
     // 1. Inicia o socket raw
     _socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));

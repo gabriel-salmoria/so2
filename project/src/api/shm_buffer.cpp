@@ -1,5 +1,7 @@
-#include "api/shm_buffer.hpp"
 #include <stdexcept>
+
+#include "helpers/shm_buffer.hpp"
+
 
 // --- Construtor e Inicializador ---
 
@@ -14,7 +16,7 @@ ShmBufferWrapper::ShmBufferWrapper(DataBuffer* ptr)
 void ShmBufferWrapper::init(DataBuffer* ptr) {
     _shm_buffer_ptr = ptr;
     // Assume-se que o tamanho do payload será definido posteriormente pela engine.
-    _current_payload_size = 0; 
+    _current_payload_size = 0;
 }
 
 

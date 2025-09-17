@@ -1,11 +1,11 @@
 #ifndef PROTOCOL_HPP
 #define PROTOCOL_HPP
 
-#include "ethernet.hpp"
-#include <iostream>
-#include "observer_interfaces.hpp"
-#include "nic.hpp" // Incluir NIC para ter a definição de TheNIC::Buffer
 #include <arpa/inet.h>
+
+#include "helpers/observer_interfaces.hpp"
+#include "api/nic.hpp"
+
 
 // Forward-declara a classe NIC para evitar dependências circulares de includes.
 class NIC;
