@@ -6,7 +6,7 @@ source project.config
 boot_single_machine(){
 
     # actually run the qemu machine
-    echo "Starting qemu with ONE machine..."
+    echo "[BOOT] Starting qemu with ONE machine..."
     sleep 1
     qemu-system-riscv64 \
         -machine virt \
@@ -29,6 +29,9 @@ boot_multiple_machines() {
     if [ "$INTERACTIVE_MODE" != "1" ]; then
         mkdir -p logs
     fi
+
+    echo "[BOOT] Starting qemu with $1 machines..."
+
 
     pids=()
 
@@ -70,9 +73,9 @@ boot_multiple_machines() {
         kill -STOP "$pid"
     done
 
-    echo "Barrier in place, all VMs paused."
-    echo "Running the VMs in 3 seconds..."
-    sleep 3
+    echo "[BOOT] Barrier in place, all VMs paused."
+    echo "[BOOT] Running the VMs in 1 second..."
+    sleep 1
     # Resume all VMs simultaneously
     for pid in "${pids[@]}"; do
         kill -CONT "$pid"
@@ -80,21 +83,21 @@ boot_multiple_machines() {
 
     if [ "$INTERACTIVE_MODE" = "1" ]; then
 
-        echo "All VMs started in tmux windows (vm-0, vm-1, ...)."
-        echo "Switch with: Ctrl+b n / Ctrl+b p or tmux select-window -t vm-<i>"
+        echo "[BOOT] All VMs started in tmux windows (vm-0, vm-1, ...)."
+        echo "[BOOT] Switch with: Ctrl+b n / Ctrl+b p or tmux select-window -t vm-<i>"
 
     else
 
-        echo "All VMs started in background. Logs are in logs/vm_*.log"
-        echo "Running for $sim_time seconds..."
+        echo "[BOOT] All VMs started in background. Logs are in logs/vm_*.log"
+        echo "[BOOT] Running for $sim_time seconds..."
         sleep "$sim_time"
 
-        echo "Stopping all VMs..."
+        echo "[BOOT] Stopping all VMs..."
 
         for pid in "${pids[@]}"; do
             kill "$pid" 2>/dev/null
         done
 
-        echo "All VMs terminated."
+        echo "[BOOT] All VMs terminated."
     fi
 }

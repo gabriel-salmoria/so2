@@ -19,7 +19,7 @@ execute(){
     mkdir -p traffic
     mkdir -p logs
 
-    echo "Creating initramfs.."
+    echo "[SETUP] Creating initramfs.."
     sleep 1
     create_initramfs
 

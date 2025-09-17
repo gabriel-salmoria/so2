@@ -7,27 +7,24 @@ create_initramfs() {
 
     if [ "$DEV_BUILD" -eq 1 ]; then
 
-        echo "Cleaning old initramfs..."
+        echo "[SETUP] Cleaning old initramfs..."
         rm -f busybox/_install/usr/bin/initramfs.cpio
 
-        echo "Updating _install/src with target files..."
+        echo "[SETUP] Updating _install/src with target files..."
         mkdir -p busybox/_install/src
         rm -rf busybox/_install/src/*
         cp -r target/* busybox/_install/src/
 
 
-        echo "Updating init file"
+        echo "[SETUP] Updating init file"
         cp scripts/init busybox/_install/
 
-        echo "Packaging everything into initramfs.cpio..."
+        echo "[SETUP] Packaging everything into initramfs.cpio..."
         cd busybox/_install
         find . | cpio -o -H newc > ../../initramfs.cpio
         cd ../..
 
-        echo "Initramfs created at initramfs.cpio"
-
-        echo "[DEV] Updating existing root initramfs..."
-
+        echo "[SETUP] Initramfs created at root"
     else
 
         # temp dir for extraction
@@ -35,7 +32,8 @@ create_initramfs() {
         cd tmp_init
 
         # unpack root-level initramfs.cpio
-        cpio -id < ../initramfs.cpio
+        echo "[SETUP] Unpacking the existing cpio"
+        cpio -id < ../initramfs.cpio 2> /dev/null
 
         # update src
         cd src/
@@ -50,13 +48,13 @@ create_initramfs() {
         cp ../scripts/init .
 
         # repack to root dir
-        find . ! -name initramfs.cpio | cpio -o -H newc > initramfs.cpio
+        find . ! -name initramfs.cpio | cpio -o -H newc > initramfs.cpio 2> /dev/null
         mv initramfs.cpio ..
 
         cd ..
         rm -rf tmp_init
 
-        echo "[DEV] Initramfs updated at ./initramfs.cpio"
+        echo "[SETUP] Initramfs updated"
 
     fi
 
