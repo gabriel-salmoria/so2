@@ -88,7 +88,7 @@ int SharedMemoryEngine::send(Buffer buf) {
     BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
 
     // 3. Usa a função sendMessage() do shm_layout para notificar o Gateway.
-    _shm_layout->sendMessage(buffer_index);
+    _shm_layout->sendMessage(buffer_index, data_buffer_ptr->data_type);
 
     // Retorna o tamanho do payload, mantendo a interface consistente.
     return buf->get_payload_size();

@@ -181,13 +181,47 @@ struct RegistrationSpace {
 };
 
 struct SubscriptionSpace {
-    // Vector for holding all livev consumers of all datatypes
+    // Vector for holding all current consumers of all datatypes
     Port consumers[MAX_DATA_TYPES][MAX_COMPONENTS]; // The consumers mapping structure
 
+    // --- Readers-Writers Sync Primitives (per data type) ---
+    // Mutex to protect the read_count and write_count for each data type
+    pthread_mutex_t reader_mutex[MAX_DATA_TYPES];
+    pthread_mutex_t writer_mutex[MAX_DATA_TYPES];
+
+    // Semaphore that writers lock to prevent new readers from entering.
+    sem_t read_try[MAX_DATA_TYPES];
+
+    // Semaphore that ensures exclusive access to the resource (the consumers array).
+    // Locked by the first reader and by every writer.
+    sem_t resource_access[MAX_DATA_TYPES];
+
+    // Number of active readers for each data type
+    int read_count[MAX_DATA_TYPES];
+
+    // Number of waiting/active writers for each data type
+    int write_count[MAX_DATA_TYPES];
+
     SubscriptionSpace() {
-        // [TEMP] bibinho's territory, remember to implement readers-writers solution!
-        ;
-    };
+        pthread_mutexattr_t attr;
+        pthread_mutexattr_init(&attr);
+        pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
+
+        for (int i = 0; i < MAX_DATA_TYPES; i++) {
+            // Initialize counters
+            read_count[i] = 0;
+            write_count[i] = 0;
+
+            // Initialize mutexes
+            pthread_mutex_init(&reader_mutex[i], &attr);
+            pthread_mutex_init(&writer_mutex[i], &attr);
+
+            // Initialize semaphores (shared between processes, initial value 1)
+            sem_init(&read_try[i], 1, 1);
+            sem_init(&resource_access[i], 1, 1);
+        }
+        pthread_mutexattr_destroy(&attr);
+    }
 };
 
 /**
@@ -306,16 +340,38 @@ struct SharedMemoryLayout {
      * @brief Subscribe a component to a new datatype
      * 
      * [TEMP] We should change the name to Subscribe().
-     * [TEMP] FULL IMPLEMENTATION NEEDED. Didn't add any sync -> WON'T WORK.
      * [TEMP] Maybe return something to show success/failure??
      */
     void sendSubscribe(Port component_port, DataType data_type) {
+        // [CRITICAL REGION] announces its intention to write and blocks new readers (if first)
+        pthread_mutex_lock(&subscription_space.writer_mutex[data_type]);
+        subscription_space.write_count[data_type]++;
+        if (subscription_space.write_count[data_type] == 1){
+            sem_wait(&subscription_space.read_try[data_type]);
+        }
+        pthread_mutex_unlock(&subscription_space.writer_mutex[data_type]);
+
+        // Waits for its turn to write
+        sem_wait(&subscription_space.resource_access[data_type]);
+
+        // Actually subscribes, writing in the list for that data type
         for (auto i = 1 ; i < MAX_COMPONENTS+1 ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){
                 this->subscription_space.consumers[data_type][i] = component_port;
                 break;
             };
         }
+
+        // Frees the resource lock for future requests
+        sem_post(&subscription_space.resource_access[data_type]);
+
+        // [CRITICAL REGION] announces it's done writing and releases readers if there are no more writers.
+        pthread_mutex_lock(&subscription_space.writer_mutex[data_type]);
+            subscription_space.write_count[data_type]--;
+        if (subscription_space.write_count[data_type] == 0){
+            sem_post(&subscription_space.read_try[data_type]);
+        }
+        pthread_mutex_unlock(&subscription_space.writer_mutex[data_type]);
     }
 
      /**
@@ -325,23 +381,45 @@ struct SharedMemoryLayout {
      * Remove itself from sub's list and fills the gap in the vector with last from list.
      * 
      * [TEMP] We should change the name to Unsubscribe().
-     * [TEMP] FULL IMPLEMENTATION NEEDED. Didn't add any sync -> WON'T WORK.
      * [TEMP] Maybe return something to show success/failure??
      */
     void sendUnsubscribe(Port component_port, DataType data_type) {
         // [TEMP] Not currently checking to see if I am actually subscribed to that datatype -> maybe that'd be good
         auto pos = MAX_COMPONENTS + 1;
-        Port port;
+        Port last_port;
+
+        // [CRITICAL REGION] announces its intention to write and blocks new readers (if first)
+        pthread_mutex_lock(&subscription_space.writer_mutex[data_type]);
+        subscription_space.write_count[data_type]++;
+        if (subscription_space.write_count[data_type] == 1){
+            sem_wait(&subscription_space.read_try[data_type]);
+        }
+        pthread_mutex_unlock(&subscription_space.writer_mutex[data_type]);
+
+        // Waits for its turn to write
+        sem_wait(&subscription_space.resource_access[data_type]);
+ 
+        // Actually unsubscribes, writing in the list for that data type        
         for (auto i = 1 ; i < MAX_COMPONENTS + 1 ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){
                 pos = i-1;
                 break;
             };
         }
-
-        port = this->subscription_space.consumers[data_type][pos];
-        this->subscription_space.consumers[data_type][component_port] = port;
+        last_port = this->subscription_space.consumers[data_type][pos];
+        this->subscription_space.consumers[data_type][component_port] = last_port;
         this->subscription_space.consumers[data_type][pos] = 0;
+
+        // Frees the resource lock for future requests
+        sem_post(&subscription_space.resource_access[data_type]);
+
+        // [CRITICAL REGION] announces it's done writing and releases readers if there are no more writers.
+        pthread_mutex_lock(&subscription_space.writer_mutex[data_type]);
+            subscription_space.write_count[data_type]--;
+        if (subscription_space.write_count[data_type] == 0){
+            sem_post(&subscription_space.read_try[data_type]);
+        }
+        pthread_mutex_unlock(&subscription_space.writer_mutex[data_type]);
     }
 
 
@@ -392,22 +470,41 @@ struct SharedMemoryLayout {
      * 
      * [TEMP] Maybe create 2 versions, one for datatype and one for port directed message
      * [TEMP] I DID THIS IMAGINING THE DATA TYPE VERSION
-     * [TEMP] THIS CODE DOES NOT RESPECT readers-writer SOLUTION -> BEWARE!!!!!!
      * [TEMP] Maybe return something to show success/failure??
      * 
      * @param buffer_index Buffer index from warehouse
      * @param type Datatype whose subscribers will be notified for this message
      */
 
-    void sendMessage(BufferPos buffer_index, DataType type) {
+    void sendMessage(BufferPos buffer_index, DataType data_type) {
         auto total_interested = 0;
         Port interested[MAX_COMPONENTS];
 
+        // [CRITICAL REGION] This structure makes sure I only read if there are no writers
+        sem_wait(&subscription_space.read_try[data_type]);
+        sem_post(&subscription_space.read_try[data_type]);
+
+        // Announces intention to read
+        pthread_mutex_lock(&subscription_space.reader_mutex[data_type]);
+        subscription_space.read_count[data_type]++;
+        if (subscription_space.read_count[data_type] == 1){
+            sem_wait(&subscription_space.resource_access[data_type]);
+        }
+        pthread_mutex_unlock(&subscription_space.reader_mutex[data_type]);
+
         for (auto i = 1 ; i < MAX_COMPONENTS + 1; i++){
-            if (this->subscription_space.consumers[type][i] == 0){break;}
-            interested[total_interested] = this->subscription_space.consumers[type][i];
+            if (this->subscription_space.consumers[data_type][i] == 0){break;}
+            interested[total_interested] = this->subscription_space.consumers[data_type][i];
             total_interested++;
             };
+
+        // [CRITICAL REGION] Announces its done reading
+        pthread_mutex_lock(&subscription_space.reader_mutex[data_type]);
+        subscription_space.read_count[data_type]--;
+        if (subscription_space.read_count[data_type] == 0){
+            sem_post(&subscription_space.resource_access[data_type]);
+        }
+        pthread_mutex_unlock(&subscription_space.reader_mutex[data_type]);
 
         // [TEMP] I think writing the reference counter when the buffer is written is better,
         // [TEMP] so this logic should possibily be fully transfered to alloc (would need checking

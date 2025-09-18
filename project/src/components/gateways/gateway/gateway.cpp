@@ -37,7 +37,7 @@ int Gateway::registerComponent() {
         if (!this->bitmap[port]) {
             this->bitmap[port] = true;
 
-            this->shm_layout->answerRegistration(port);
+            //this->shm_layout->answerRegistration(port);
 
             return port;
         }
