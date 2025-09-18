@@ -47,12 +47,10 @@ struct DataBuffer {
     // The last one to decrement (to zero) frees this buffer.
     std::atomic<int32_t> ref_count;
 
-    // The physical port that this message should be sent to.
-    // set to zero if not used (internal message).
-    Port phys_port;
-
     // The ID of the component that originated the message (for replies).
     Port port;
+
+    Port phys_port;
 
     // type of the data written (smart data stuff).
     DataType data_type;
@@ -282,7 +280,6 @@ struct SharedMemoryLayout {
         BufferPos buffer_index = this->getBuffer();
 
         this->buffer_pool[buffer_index].ref_count.store(1);
-        this->buffer_pool[buffer_index].phys_port = 0;
         this->buffer_pool[buffer_index].port = component_port;
         this->buffer_pool[buffer_index].data_type = 0;
 
@@ -295,7 +292,6 @@ struct SharedMemoryLayout {
         BufferPos buffer_index = this->getBuffer();
 
         this->buffer_pool[buffer_index].ref_count.store(1);
-        this->buffer_pool[buffer_index].phys_port = 0;
         this->buffer_pool[buffer_index].port = component_port;
         this->buffer_pool[buffer_index].data_type = data_type;
 
@@ -308,7 +304,6 @@ struct SharedMemoryLayout {
         BufferPos buffer_index = this->getBuffer();
 
         this->buffer_pool[buffer_index].ref_count.store(1);
-        this->buffer_pool[buffer_index].phys_port = 0;
         this->buffer_pool[buffer_index].port = component_port;
         this->buffer_pool[buffer_index].data_type = data_type;
 
@@ -336,7 +331,6 @@ struct SharedMemoryLayout {
     // Apenas lê o conteúdo de um buffer, sem o libertar.
     void readBuffer(DataBuffer& destination, BufferPos source_pos) {
         // Copia os metadados e o payload.
-        destination.phys_port    = this->buffer_pool[source_pos].phys_port;
         destination.port         = this->buffer_pool[source_pos].port;
         destination.data_type    = this->buffer_pool[source_pos].data_type;
         // Usa std::memcpy para a cópia eficiente do payload.

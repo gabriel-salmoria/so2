@@ -117,7 +117,7 @@ if __name__ == "__main__":
                 rtt = timestamp - sent_packets[value]
                 rtts.append(rtt)
                 print(
-                    f"[RTT] Value={value:<5} RTT={rtt*1000:6.3f} ms "
+                    f"[RTT] Value={value:<5} RTT={rtt*1000000:6.3f} us "
                     f"(Original @ {sent_packets[value]:.6f}, Response @ {timestamp:.6f})"
                 )
                 # Remove o valor para não o processar novamente
@@ -137,8 +137,8 @@ if __name__ == "__main__":
                  (sorted(rtts)[n // 2 - 1] + sorted(rtts)[n // 2]) / 2
 
         print(f"\nMeasured {n} RTTs.", end=" ")
-        print(f"Average= {avg*1000:.3f} ms", end="; ")
-        print(f"Median = {median*1000:.3f} ms", end="; ")
-        print(f"Standard Deviation = {std_dev*1000:.3f} ms.")
+        print(f"Average= {avg*1000000:.3f} us", end="; ")
+        print(f"Median = {median*1000000:.3f} us", end="; ")
+        print(f"Standard Deviation = {std_dev*1000000:.3f} us.")
     else:
         print("\nRTTs mot found.")

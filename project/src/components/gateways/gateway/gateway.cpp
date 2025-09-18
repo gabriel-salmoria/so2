@@ -133,8 +133,9 @@ int Gateway::handleMessageRequest(GatewayRequest req) {
     DataType data_type = buffer.data_type;
 
 
-    if (buffer.phys_port) {
-        // do something with physical port (not implemented (i think))
+    // mudar isso (vai la diegao)
+    // rawsocketEngine tava reclamando da msg ser mto grande
+    if (false) {
         Message msg(&buffer.payload, sizeof(buffer.payload));
         _communicator->send(&msg);
     }

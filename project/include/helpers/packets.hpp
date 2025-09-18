@@ -51,13 +51,12 @@ struct AccelerationDataPacket {
 
 
 
-
-// helper function to get current time in milliseconds
+// helper function to get current time in microseconds
 inline long long now_ms() {
     using namespace std;
     using namespace chrono;
 
     auto tp = system_clock::now();
-    auto ms = duration_cast<milliseconds>(tp.time_since_epoch());
-    return ms.count();
+    auto us = duration_cast<microseconds>(tp.time_since_epoch());
+    return us.count();
 }
