@@ -5,6 +5,7 @@
 #include <pthread.h> // For the mutex shared between processes
 #include <semaphore.h> // For the semaphores shared between processes
 #include <iostream>
+#include <unistd.h>
 
 #include "traits.hpp" // To access the MTU
 
@@ -20,6 +21,9 @@ constexpr int SHM_BUFFER_POOL_SIZE = 256;
 
 // The capacity of each individual mailbox (how many notifications it can hold).
 constexpr int MAILBOX_CAPACITY = 64;
+
+// Static amount of data types that exist -> will progress to accord to smartdata
+constexpr int MAX_DATA_TYPES = 32;
 
 
 #define SHARED_MEMORY_KEY 0x1234
@@ -50,8 +54,6 @@ struct DataBuffer {
     // The ID of the component that originated the message (for replies).
     Port port;
 
-    Port phys_port;
-
     // type of the data written (smart data stuff).
     DataType data_type;
 
@@ -66,14 +68,6 @@ struct DataBuffer {
  * It is a circular queue that stores ONLY indices to the DataBuffers.
  */
 struct ConsumerMailbox {
-    // Semaphore to notify the consumer that there are new messages for them.
-    // The consumer is blocked on `sem_wait()` on this semaphore.
-    sem_t items_available;
-
-    // Semaphore for flow control (back-pressure).
-    // The Gateway is blocked here if the mailbox is full.
-    sem_t slots_available;
-
     // `head`: Where the Gateway writes the next index. Modified only by the Gateway.
     BufferPos head;
 
@@ -83,24 +77,16 @@ struct ConsumerMailbox {
     // The queue itself, which contains the indices to the buffer_pool.
     BufferPos buffer_indices[MAILBOX_CAPACITY];
 
-    ConsumerMailbox() : head(0), tail(0) {
-        sem_init(&items_available, 1, 0);
-        sem_init(&slots_available, 1, MAILBOX_CAPACITY-1);
-    }
+    ConsumerMailbox() : head(0), tail(0) {}
 
     void sendMessage(BufferPos index) {
-        sem_wait(&this->slots_available);
         this->buffer_indices[this->head] = index;
         this->head = (this->head + 1) % MAILBOX_CAPACITY;
-        sem_post(&this->items_available);
     }
 
     BufferPos getMessage() {
-        sem_wait(&this->items_available);
         BufferPos index = this->buffer_indices[this->tail];
         this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
-        sem_post(&this->slots_available);
-
         return index;
     }
 };
@@ -174,22 +160,34 @@ struct GatewayMailbox {
 };
 
 struct RegistrationSpace {
-    // Barrier for components to register, before getting a port and starting normal operation.
-    sem_t registration_barrier;
+    // Global lock for Registration
+    pthread_mutex_t registration_space_mutex;
 
-    // the place that the gateway writes after registrating a component
-    Port registration_port;
-
-    // gateway sleeps here until the component reads the port assigned to it.
-    sem_t confirmation_barrier;
+    // Vector for holding all mapped components where index is PORT and content is PID
+    pid_t ports_map[MAX_COMPONENTS+1]; // The +1 is because of indexes starting in 1 (gateway)
 
     RegistrationSpace() {
-        sem_init(&this->registration_barrier, 1, 0);
-        sem_init(&this->confirmation_barrier, 1, 0);
-        this->registration_port = 0;
+        pthread_mutexattr_t attr;
+        pthread_mutexattr_init(&attr);
+        pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
+        pthread_mutex_init(&registration_space_mutex, &attr);
+        pthread_mutexattr_destroy(&attr);
+
+        // Set Gateway PID as 1 (0 not used)
+        ports_map[1] = getpid();
+        //this->port = 0; [TEMP] If necessary, the gateway should be informed of its PID here, 
+        // but it's static so I didnt think it was necessary
     };
+};
 
+struct SubscriptionSpace {
+    // Vector for holding all livev consumers of all datatypes
+    Port consumers[MAX_DATA_TYPES][MAX_COMPONENTS]; // The consumers mapping structure
 
+    SubscriptionSpace() {
+        // [TEMP] bibinho's territory, remember to implement readers-writers solution!
+        ;
+    };
 };
 
 /**
@@ -198,6 +196,8 @@ struct RegistrationSpace {
 struct SharedMemoryLayout {
 
     RegistrationSpace registration_space;
+
+    SubscriptionSpace subscription_space;
 
     // Gateway's mailbox, to receive requests from components.
     GatewayMailbox gateway_mailbox;
@@ -225,6 +225,14 @@ struct SharedMemoryLayout {
     void SetupMemory() {
         this->registration_space = RegistrationSpace();
 
+        // Instantiates and clears all subscribers for startup
+        this->subscription_space = SubscriptionSpace();
+        for (auto i = 0 ; i < MAX_DATA_TYPES ; i++){
+            for (auto j = 0 ; j < MAX_COMPONENTS ; j++){
+                this->subscription_space.consumers[i][j] = 0;
+            }
+        }
+
         this->gateway_mailbox = GatewayMailbox();
 
         for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
@@ -240,7 +248,6 @@ struct SharedMemoryLayout {
         pthread_mutex_init(&this->free_list_mutex, &attr);
         pthread_mutexattr_destroy(&attr);
 
-
         this->free_list_head = 0;
         this->free_list_tail = 0;
 
@@ -253,63 +260,88 @@ struct SharedMemoryLayout {
         }
     }
 
-    void answerRegistration(Port port) {
-        this->registration_space.registration_port = port;
-
-        sem_post(&this->registration_space.registration_barrier);
-        sem_wait(&this->registration_space.confirmation_barrier);
-    }
-
     // =========================================================
     // Control messages - Component side
     // =========================================================
 
+    /**
+     * 
+     * @brief Looks for first unallocated port and gets it.
+     * 
+     * [TEMP] We should change the name to Register() or GetPort().
+     *
+     * @return The allocated Port for the component.
+     */
     Port sendRegistration() {
-        GatewayRequest req = {MESSAGE_TYPE_REGISTER, 0};
-
-        this->gateway_mailbox.sendRequest(req);
-
-        sem_wait(&this->registration_space.registration_barrier);
-        Port assigned_port = this->registration_space.registration_port;
-        sem_post(&this->registration_space.confirmation_barrier);
-
-        return assigned_port;
+        pid_t response = 0;
+        pthread_mutex_lock(&this->registration_space.registration_space_mutex);
+        for (int i = 1; i < MAX_COMPONENTS + 1 ; i++){
+            if (this->registration_space.ports_map[i] != 0){
+                this->registration_space.ports_map[i] = getpid();
+                response = i;
+                break;
+            }
+        }
+        pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+        return response;
     }
 
+    /**
+     * 
+     * @brief Unsubscribe from all data types and unregister port.
+     * 
+     * [TEMP] We should change the name to UnRegister() or ReleasePort().
+     * [TEMP] WE HAVE TO UNSUB FROM ALL THE DATATYPES WE ARE SUBBED IN
+     */
     void sendUnregistration(Port component_port) {
-        BufferPos buffer_index = this->getBuffer();
-
-        this->buffer_pool[buffer_index].ref_count.store(1);
-        this->buffer_pool[buffer_index].port = component_port;
-        this->buffer_pool[buffer_index].data_type = 0;
-
-        GatewayRequest req = {MESSAGE_TYPE_UNREGISTER, buffer_index};
-
-        this->gateway_mailbox.sendRequest(req);
+        // [TEMP] Logic to unsub from all datatypes -> bibinho's brain goes here
+        pthread_mutex_lock(&this->registration_space.registration_space_mutex);
+        this->registration_space.ports_map[component_port] = 0;
+        pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+        // [TEMP] Should always be called in the componentes destructor (I think?) - Diego
     }
 
+    /**
+     * 
+     * @brief Subscribe a component to a new datatype
+     * 
+     * [TEMP] We should change the name to Subscribe().
+     * [TEMP] FULL IMPLEMENTATION NEEDED. Didn't add any sync -> WON'T WORK.
+     * [TEMP] Maybe return something to show success/failure??
+     */
     void sendSubscribe(Port component_port, DataType data_type) {
-        BufferPos buffer_index = this->getBuffer();
-
-        this->buffer_pool[buffer_index].ref_count.store(1);
-        this->buffer_pool[buffer_index].port = component_port;
-        this->buffer_pool[buffer_index].data_type = data_type;
-
-        GatewayRequest req = {MESSAGE_TYPE_SUBSCRIBE, buffer_index};
-
-        this->gateway_mailbox.sendRequest(req);
+        for (auto i = 1 ; i < MAX_COMPONENTS+1 ; i++){
+            if (this->subscription_space.consumers[data_type][i] == 0){
+                this->subscription_space.consumers[data_type][i] = component_port;
+                break;
+            };
+        }
     }
 
+     /**
+     * 
+     * @brief Unsubscribe a component from a datatype
+     * 
+     * Remove itself from sub's list and fills the gap in the vector with last from list.
+     * 
+     * [TEMP] We should change the name to Unsubscribe().
+     * [TEMP] FULL IMPLEMENTATION NEEDED. Didn't add any sync -> WON'T WORK.
+     * [TEMP] Maybe return something to show success/failure??
+     */
     void sendUnsubscribe(Port component_port, DataType data_type) {
-        BufferPos buffer_index = this->getBuffer();
+        // [TEMP] Not currently checking to see if I am actually subscribed to that datatype -> maybe that'd be good
+        auto pos = MAX_COMPONENTS + 1;
+        Port port;
+        for (auto i = 1 ; i < MAX_COMPONENTS + 1 ; i++){
+            if (this->subscription_space.consumers[data_type][i] == 0){
+                pos = i-1;
+                break;
+            };
+        }
 
-        this->buffer_pool[buffer_index].ref_count.store(1);
-        this->buffer_pool[buffer_index].port = component_port;
-        this->buffer_pool[buffer_index].data_type = data_type;
-
-        GatewayRequest req = {MESSAGE_TYPE_UNSUBSCRIBE, buffer_index};
-
-        this->gateway_mailbox.sendRequest(req);
+        port = this->subscription_space.consumers[data_type][pos];
+        this->subscription_space.consumers[data_type][component_port] = port;
+        this->subscription_space.consumers[data_type][pos] = 0;
     }
 
 
@@ -352,9 +384,39 @@ struct SharedMemoryLayout {
         }
     }
 
-    void sendMessage(BufferPos buffer_index) {
-        GatewayRequest req = {MESSAGE_TYPE_SEND, buffer_index};
+    /**
+     * 
+     * @brief Send a message to all intereseted
+     * 
+     * Remove itself from sub's list and fills the gap in the vector with last from list.
+     * 
+     * [TEMP] Maybe create 2 versions, one for datatype and one for port directed message
+     * [TEMP] I DID THIS IMAGINING THE DATA TYPE VERSION
+     * [TEMP] THIS CODE DOES NOT RESPECT readers-writer SOLUTION -> BEWARE!!!!!!
+     * [TEMP] Maybe return something to show success/failure??
+     * 
+     * @param buffer_index Buffer index from warehouse
+     * @param type Datatype whose subscribers will be notified for this message
+     */
 
-        this->gateway_mailbox.sendRequest(req);
+    void sendMessage(BufferPos buffer_index, DataType type) {
+        auto total_interested = 0;
+        Port interested[MAX_COMPONENTS];
+
+        for (auto i = 1 ; i < MAX_COMPONENTS + 1; i++){
+            if (this->subscription_space.consumers[type][i] == 0){break;}
+            interested[total_interested] = this->subscription_space.consumers[type][i];
+            total_interested++;
+            };
+
+        // [TEMP] I think writing the reference counter when the buffer is written is better,
+        // [TEMP] so this logic should possibily be fully transfered to alloc (would need checking
+        // [TEMP] to be sure the message is a data_type one, and not direct message...).
+        // [TEMP] Maybe not though........... - Diego
+        this->buffer_pool[buffer_index].ref_count = total_interested;
+
+        for (auto i = 0 ; i < total_interested ; i++){
+            this->mailboxes[interested[i]].sendMessage(buffer_index);
+        }
     }
 };
