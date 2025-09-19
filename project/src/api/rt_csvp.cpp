@@ -1,6 +1,7 @@
 
 #include <arpa/inet.h> // Para htons, ntohs
 #include <cstring>     // Para memcpy
+#include <iostream>
 
 #include "api/rt_csvp.hpp"
 #include "helpers/traits.hpp"
@@ -47,6 +48,8 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
 
 // Extração de dados de um buffer recebido
 int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
+    std::cout << "[DEBUG] RT_CSVP receive called!" << std::endl;
+
     if (!buf) {
         return -1;
     }
@@ -76,7 +79,6 @@ int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
         void* data_ptr = reinterpret_cast<void*>(proto_header + 1);
         memcpy(data, data_ptr, copy_size);
     }
-
 
     return copy_size;
 }

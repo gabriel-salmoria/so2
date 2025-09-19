@@ -68,6 +68,8 @@ struct DataBuffer {
  * It is a circular queue that stores ONLY indices to the DataBuffers.
  */
 struct ConsumerMailbox {
+    sem_t messages_available;
+
     // `head`: Where the Gateway writes the next index. Modified only by the Gateway.
     BufferPos head;
 
@@ -77,7 +79,9 @@ struct ConsumerMailbox {
     // The queue itself, which contains the indices to the buffer_pool.
     BufferPos buffer_indices[MAILBOX_CAPACITY];
 
-    ConsumerMailbox() : head(0), tail(0) {}
+    ConsumerMailbox() : head(0), tail(0) {
+        sem_init(&messages_available, 1, 0);
+    }
 
     void sendMessage(BufferPos index) {
         this->buffer_indices[this->head] = index;
@@ -85,6 +89,7 @@ struct ConsumerMailbox {
     }
 
     BufferPos getMessage() {
+        std::cout << "[DEBUG] shm_layout getMessage() called!" << std::endl;
         BufferPos index = this->buffer_indices[this->tail];
         this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
         return index;
@@ -304,13 +309,13 @@ struct SharedMemoryLayout {
      * 
      * [TEMP] We should change the name to Register() or GetPort().
      *
-     * @return The allocated Port for the component.
+     * @return The allocated Port for the component or 0 for error.
      */
     Port sendRegistration() {
-        pid_t response = 0;
+        Port response = 0;
         pthread_mutex_lock(&this->registration_space.registration_space_mutex);
-        for (int i = 1; i < MAX_COMPONENTS + 1 ; i++){
-            if (this->registration_space.ports_map[i] != 0){
+        for (Port i = 1; i < MAX_COMPONENTS ; i++){
+            if (this->registration_space.ports_map[i] == 0){
                 this->registration_space.ports_map[i] = getpid();
                 response = i;
                 break;
@@ -385,7 +390,7 @@ struct SharedMemoryLayout {
      */
     void sendUnsubscribe(Port component_port, DataType data_type) {
         // [TEMP] Not currently checking to see if I am actually subscribed to that datatype -> maybe that'd be good
-        auto pos = MAX_COMPONENTS + 1;
+        auto pos = MAX_COMPONENTS;
         Port last_port;
 
         // [CRITICAL REGION] announces its intention to write and blocks new readers (if first)
@@ -400,7 +405,7 @@ struct SharedMemoryLayout {
         sem_wait(&subscription_space.resource_access[data_type]);
  
         // Actually unsubscribes, writing in the list for that data type        
-        for (auto i = 1 ; i < MAX_COMPONENTS + 1 ; i++){
+        for (auto i = 1 ; i < MAX_COMPONENTS ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){
                 pos = i-1;
                 break;
@@ -480,7 +485,7 @@ struct SharedMemoryLayout {
         auto total_interested = 0;
         Port interested[MAX_COMPONENTS];
 
-        // [CRITICAL REGION] This structure makes sure I only read if there are no writers
+        // This structure makes sure I only read if there are no writers
         sem_wait(&subscription_space.read_try[data_type]);
         sem_post(&subscription_space.read_try[data_type]);
 
@@ -492,7 +497,7 @@ struct SharedMemoryLayout {
         }
         pthread_mutex_unlock(&subscription_space.reader_mutex[data_type]);
 
-        for (auto i = 1 ; i < MAX_COMPONENTS + 1; i++){
+        for (auto i = 1 ; i < MAX_COMPONENTS ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){break;}
             interested[total_interested] = this->subscription_space.consumers[data_type][i];
             total_interested++;

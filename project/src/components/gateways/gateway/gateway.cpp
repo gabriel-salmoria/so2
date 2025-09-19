@@ -32,89 +32,9 @@ Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSV
 Gateway::~Gateway() {
 }
 
-int Gateway::registerComponent() {
-    for (int port = 0; port < MAX_COMPONENTS; port++) {
-        if (!this->bitmap[port]) {
-            this->bitmap[port] = true;
-
-            //this->shm_layout->answerRegistration(port);
-
-            return port;
-        }
-    }
-
-    int error_id = -1;
-    return error_id;
-}
-
-
-int Gateway::unregisterComponent(Port component_port) {
-    bool isValidPort = (component_port >= 0 && component_port < MAX_COMPONENTS && this->bitmap[component_port]);
-    if (!isValidPort) {
-        int error_code = -1;
-        return error_code;
-    }
-
-    this->bitmap[component_port] = false;
-
-    for (DataType data : this->subscriptions[component_port]){
-        this->consumers[data].remove(component_port);
-    }
-
-    int success_code = 0;
-    return success_code;
-}
-
-
-int Gateway::registerConsumer(Port component_port, DataType dataType) {
-    this->subscriptions[component_port].push_back(dataType);
-    this->consumers[dataType].push_back(component_port);
-
-    int success_code = 0;
-    return success_code;
-}
-
-
-int Gateway::unregisterConsumer(Port component_port, DataType dataType) {
-    bool isValidPort = (component_port >= 0 && component_port < MAX_COMPONENTS && this->bitmap[component_port]);
-    if (!isValidPort) {
-        int error_code = -1;
-        return error_code;
-    }
-
-    this->subscriptions[component_port].remove(dataType);
-    this->consumers[dataType].remove(component_port);
-
-    int success_code = 1;
-    return success_code;
-}
-
-
 int Gateway::checkMailbox() {
     GatewayRequest req = this->shm_layout->gateway_mailbox.getRequest();
     switch (req.message_type) {
-
-        case MESSAGE_TYPE_REGISTER: {
-            return this->registerComponent();
-        }
-
-        case MESSAGE_TYPE_UNREGISTER: {
-            DataBuffer buffer;
-            this->shm_layout->readBuffer(buffer, req.buffer_index);
-            return this->unregisterComponent(buffer.port);
-        }
-
-        case MESSAGE_TYPE_SUBSCRIBE: {
-            DataBuffer buffer;
-            this->shm_layout->readBuffer(buffer, req.buffer_index);
-            return this->registerConsumer(buffer.port, buffer.data_type);
-        }
-
-        case MESSAGE_TYPE_UNSUBSCRIBE: {
-            DataBuffer buffer;
-            this->shm_layout->readBuffer(buffer, req.buffer_index);
-            return this->unregisterConsumer(buffer.port, buffer.data_type);
-        }
 
         case MESSAGE_TYPE_SEND: {
             return this->handleMessageRequest(req);

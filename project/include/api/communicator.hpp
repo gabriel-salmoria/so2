@@ -1,6 +1,8 @@
 #ifndef COMMUNICATOR_HPP
 #define COMMUNICATOR_HPP
 
+#include <iostream>
+
 #include "helpers/observer_interfaces.hpp"
 #include "helpers/message.hpp"
 #include "helpers/ethernet.hpp"
@@ -79,6 +81,7 @@ bool Communicator<Channel>::send(const Message* message) {
 template <typename Channel>
 bool Communicator<Channel>::receive(Message* message)
 {
+    std::cout << "[DEBUG] Communicator receive called!" << std::endl;
     // 1. This is the blocking call. The application thread will sleep here until
     //    the update() method is called by the NIC's thread.
     Buffer buf = Observer::updated();

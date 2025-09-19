@@ -16,9 +16,15 @@ SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
     key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
     if (key == -1) {
     }
-    int shmid = shmget(key, 0, 0); // Obtém o ID sem criar
-    if (shmid == -1) {
+    int shmid;
+    while (true) {
+        shmid = shmget(key, 0, 0); // Attempt to get the ID of an existing segment.
+        if (shmid != -1) {
+            // Success! The gateway has created the memory.
+            break;
+        }
     }
+
     void* temp_ptr = shmat(shmid, nullptr, 0);
     if (temp_ptr == (void*)-1) {
     }
@@ -26,8 +32,6 @@ SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
 
     // 2. Regista-se no Gateway usando a função do shm_layout para obter um port.
     _my_port = _shm_layout->sendRegistration();
-
-
 }
 
 SharedMemoryEngine::~SharedMemoryEngine() {
@@ -94,6 +98,7 @@ int SharedMemoryEngine::send(Buffer buf) {
     return buf->get_payload_size();
 }
 int SharedMemoryEngine::receive(Buffer buf) {
+    std::cout << "[DEBUG] SHM_ENGINE receive called!" << std::endl;
     if (!buf) {
         return -1;
     }
@@ -101,12 +106,10 @@ int SharedMemoryEngine::receive(Buffer buf) {
     // 1. Converte o "envelope" que a NIC nos deu para o nosso tipo concreto.
     ShmBufferWrapper* envelope_buf = static_cast<ShmBufferWrapper*>(buf);
 
-
     // 2. Espera na nossa mailbox privada por uma notificação do Gateway.
     // A função getMessage() já implementa a lógica de semáforos correta.
     ConsumerMailbox& my_mailbox = _shm_layout->mailboxes[_my_port];
     BufferPos received_buffer_index = my_mailbox.getMessage();
-
 
     // 3. Obtém o ponteiro para o DataBuffer real que o Gateway nos encaminhou.
     DataBuffer* received_data_ptr = &_shm_layout->buffer_pool[received_buffer_index];
@@ -121,7 +124,6 @@ int SharedMemoryEngine::receive(Buffer buf) {
     // Por agora, vamos assumir que o payload ocupa o espaço todo.
     unsigned int message_size = Traits<RT_CSVP>::MTU; // Provisório
     envelope_buf->set_payload_size(message_size);
-
 
     // 5. Retorna o tamanho da mensagem útil para a NIC.
     return message_size;

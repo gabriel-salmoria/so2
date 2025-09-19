@@ -21,43 +21,6 @@ public:
     void shutdown() override;
     void handleMessage(const Message& msg) override;
 
-
-    /**
-    * @brief Registers a component in the system. Assigns a port to them.
-    *
-    * @param component_port The port (ID) of the component to remove.
-    * @return The port (ID) assigned to the component, or -1 if error (no available ports).
-    */
-    int registerComponent();
-
-    /**
-    * @brief Unregisters a component in the system (Marks their Port as available
-    * to other future components).
-    *
-    * @param component_port The port (ID) of the component to remove.
-    * @return 0 if success, -1 if error (invalid port).
-    */
-    int unregisterComponent(Port component_port);
-
-
-    /**
-     * @brief Registers a component as a consumer of a specific data type.
-     *
-     * @param component_port The port (ID) of the component to register.
-     * @param dataType The data type the component is interested in.
-     * @return 0 if success, -1 if error.
-     */
-    int registerConsumer(Port component_port, DataType dataType);
-
-    /**
-     * @brief Unregisters/removes a component as a consumer of a specific data type.
-     *
-     * @param component_port The port (ID) of the component to register.
-     * @param dataType The data type the component is not interested anymore.
-     * @return 1 if success, -1 if error (invalid port).
-     */
-    int unregisterConsumer(Port component_port, DataType dataType);
-
     /**
      * @brief Checks the mailbox for new messages or requests.
      *
@@ -72,14 +35,6 @@ public:
      * @return 0 if success, -1 if error.
      */
     int handleMessageRequest(const GatewayRequest req);
-
-    /**
-     * @brief Sends a message to the appropriate component(s).
-     *
-     * @param msg The Message object to send.
-     * @return 0 if success, -1 if error.
-     */
-    int sendMessage(const Message& msg);
 
     /**
      * @brief Main loop for the gateway, handling communication and events.
