@@ -10,7 +10,6 @@
 template<typename Protocol>
 class Component {
 public:
-
     Component(int component_id, const std::string& component_type, Communicator<Protocol>* comm)
     : _id(component_id), _type(component_type), _communicator(comm), _active(false), _port(0) {}
 

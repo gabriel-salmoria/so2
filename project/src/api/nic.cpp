@@ -41,7 +41,6 @@ void NIC::receive_thread_loop() {
         }
 
         // 2. Bloqueia e espera por um pacote da engine.
-        std::cout << "[DEBUG] NIC receive called!" << std::endl;
         int bytes_read = _engine->receive(buf);
 
         if (bytes_read > 0) {

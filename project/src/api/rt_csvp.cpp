@@ -48,8 +48,6 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
 
 // Extração de dados de um buffer recebido
 int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
-    std::cout << "[DEBUG] RT_CSVP receive called!" << std::endl;
-
     if (!buf) {
         return -1;
     }

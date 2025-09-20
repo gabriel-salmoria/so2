@@ -39,7 +39,11 @@ void Brake::handleMessage(const Message& msg_placeholder) {
         Message received_msg;
         received_msg.resize(sizeof(BrakeCommandPacket));
 
-        _communicator->receive(&received_msg);
+        // If no message was returned, skip to next iteration.
+        if (!this->_communicator->receive(&received_msg)){
+            continue;
+        };
+
         long long timestamp = now_ms();
 
         auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());

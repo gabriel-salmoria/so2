@@ -98,7 +98,6 @@ int SharedMemoryEngine::send(Buffer buf) {
     return buf->get_payload_size();
 }
 int SharedMemoryEngine::receive(Buffer buf) {
-    std::cout << "[DEBUG] SHM_ENGINE receive called!" << std::endl;
     if (!buf) {
         return -1;
     }

@@ -40,7 +40,10 @@ void Accelerator::handleMessage(const Message& msg) {
 
         Message my_msg;
         my_msg.resize(1500);
-        this->_communicator->receive(&my_msg);
+        // If no message was returned, skip to next iteration.
+        if (!this->_communicator->receive(&my_msg)){
+            continue;
+        };
 
         long long timestamp = now_ms();
 

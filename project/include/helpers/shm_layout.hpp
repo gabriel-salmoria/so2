@@ -86,10 +86,11 @@ struct ConsumerMailbox {
     void sendMessage(BufferPos index) {
         this->buffer_indices[this->head] = index;
         this->head = (this->head + 1) % MAILBOX_CAPACITY;
+        sem_post(&this->messages_available);
     }
 
     BufferPos getMessage() {
-        std::cout << "[DEBUG] shm_layout getMessage() called!" << std::endl;
+        sem_wait(&this->messages_available);
         BufferPos index = this->buffer_indices[this->tail];
         this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
         return index;

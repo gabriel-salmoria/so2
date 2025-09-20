@@ -6,6 +6,7 @@
 #include "helpers/observer_interfaces.hpp"
 #include "helpers/message.hpp"
 #include "helpers/ethernet.hpp"
+#include "helpers/traits.hpp"
 
 // Forward-declare the Channel template (your Protocol class)
 template <typename T>
@@ -81,10 +82,9 @@ bool Communicator<Channel>::send(const Message* message) {
 template <typename Channel>
 bool Communicator<Channel>::receive(Message* message)
 {
-    std::cout << "[DEBUG] Communicator receive called!" << std::endl;
-    // 1. This is the blocking call. The application thread will sleep here until
-    //    the update() method is called by the NIC's thread.
-    Buffer buf = Observer::updated();
+    // 1. This is the blocking call. The application thread will sleep for up to
+    // RECEIVE_TIMEOUT milisseconds waiting for a message. If there isn't one, return false.
+    Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
 
     if (!buf) {
         return false;

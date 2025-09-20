@@ -110,6 +110,26 @@ public:
         return val;
     }
 
+    /**
+     * @brief Espera por um item por um período de tempo limitado.
+     * * @param timeout O tempo máximo de espera.
+     * @return O item de dados se um chegar a tempo, ou nullptr se o timeout ocorrer.
+     */
+    Data updated_for(const std::chrono::milliseconds& timeout) {
+        std::unique_lock<std::mutex> lock(_mtx);
+
+        // Espera no máximo pelo tempo de timeout.
+        if (_cv.wait_for(lock, timeout, [&]{ return _count > 0; })) {
+            // Se wait_for retornou true, significa que a condição foi satisfeita.
+            Data val = _data.front();
+            _data.pop();
+            --_count;
+            return val;
+        }
+
+        // Se wait_for retornou false, o timeout foi atingido.
+        return Data{};
+    }
 
     Condition rank() const { return _rank; }
 

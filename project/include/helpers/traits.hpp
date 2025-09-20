@@ -2,12 +2,14 @@
 #ifndef TRAITS_HPP
 #define TRAITS_HPP
 
+#include <chrono>
 #include "ethernet.hpp"
 
 // Forward declare the NIC class
 class NIC;
-
 class RT_CSVP;
+template<typename T> // <-- Add forward declaration for Communicator template
+class Communicator;
 
 // Default traits for all components
 template<typename T>
@@ -24,8 +26,12 @@ struct Traits<RT_CSVP> {
     // Define o número de protocolo Ethernet que a NIC deve escutar
     static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::RT_CSVP;
     static const unsigned int MTU = 1500;
-
 };
 
+// Specialization for Communicator
+template<typename T> // <-- Add template specialization for Communicator
+struct Traits<Communicator<T>> {
+    static constexpr std::chrono::milliseconds RECEIVE_TIMEOUT{200}; // 200ms
+};
 
 #endif // TRAITS_HPP
