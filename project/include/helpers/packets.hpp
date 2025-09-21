@@ -52,7 +52,7 @@ struct AccelerationDataPacket {
 
 
 // helper function to get current time in microseconds
-inline long long now_ms() {
+inline long long now_us() {
     using namespace std;
     using namespace chrono;
 

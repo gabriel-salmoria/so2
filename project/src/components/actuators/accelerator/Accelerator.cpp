@@ -45,7 +45,7 @@ void Accelerator::handleMessage(const Message& msg) {
             continue;
         };
 
-        long long timestamp = now_ms();
+        long long timestamp = now_us();
 
         auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
         std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"

@@ -27,7 +27,7 @@ void AccelerationSensor::process() {
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     while (_running) {
         float new_Acceleration = read();
-        long long timestamp = now_ms();
+        long long timestamp = now_us();
 
         std::cout << "[" << _id << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
         " Timestamp: " << timestamp << std::endl;

@@ -42,12 +42,12 @@ boot_multiple_machines() {
             -machine virt \
             -nographic \
             -monitor unix:/tmp/qemu-$i.monitor,server,nowait \
-            -m 128M \
+            -m 64M \
             -kernel Image \
             -initrd initramfs.cpio \
             -append \"initrd=/init\" \
+            -icount shift=0,align=on \
             -netdev socket,id=vlan0,mcast=230.0.0.1:1234 \
-            -object filter-dump,id=filter,netdev=vlan0,file=traffic/vm_$i.pcap \
             -device virtio-net,id=eth0,netdev=vlan0,mac=$mac"
 
         if [ "$INTERACTIVE_MODE" = "1" ]; then

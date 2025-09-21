@@ -33,7 +33,9 @@ create_linux_image(){
 
     # --- Minimal kernel tweaks ---
     # Enable preemptive RT scheduler
-    scripts/config --enable CONFIG_PREEMPT_RT_FULL
+    scripts/config --enable CONFIG_PREEMPT_RT
+
+    yes "" | make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- olddefconfig
 
     # --- Compile the kernel ---
     echo "Will take long and use all CPU cores! Compiling the linux kernel..."

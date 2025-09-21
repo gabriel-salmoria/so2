@@ -26,7 +26,7 @@ void SpeedSensor::process() {
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     while (_running) {
         float new_speed = read();
-        long long timestamp = now_ms();
+        long long timestamp = now_us();
         std::cout << "[" << _id << "] SpeedSensor leu: " << new_speed << " km/h."
         << " Timestamp: " << timestamp << std::endl;
 

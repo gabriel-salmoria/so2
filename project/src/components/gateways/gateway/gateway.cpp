@@ -50,26 +50,10 @@ int Gateway::handleMessageRequest(GatewayRequest req) {
 
     DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
 
-    DataType data_type = buffer.data_type;
-
-
-    // mudar isso (vai la diegao)
-    // rawsocketEngine tava reclamando da msg ser mto grande
-    if (false) {
+    if (false){
         Message msg(&buffer.payload, sizeof(buffer.payload));
         _communicator->send(&msg);
     }
-
-    if (this->consumers.find(data_type) == this->consumers.end()) {
-        return -1;
-    }
-
-    buffer.ref_count.store(this->consumers[data_type].size()+1);
-
-    for (Port consumer_port : this->consumers[data_type]) {
-        this->shm_layout->mailboxes[consumer_port].sendMessage(req.buffer_index);
-    }
-
     return 0;
 }
 
@@ -107,7 +91,9 @@ void Gateway::RTTSender(){
         Message message_to_send(&packet_to_send, sizeof(packet_to_send));
 
         this->_communicator->send(&message_to_send);
-        std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value << std::endl;
+        auto now = now_us();
+        std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value
+        << " Timestamp: " << now << std::endl;
 
         std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
     }
@@ -123,8 +109,10 @@ void Gateway::RTTReceiver(){
         bool success = this->_communicator->receive(&incoming_message);
 
         AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
+        auto now = now_us();
 
-        std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag << std::endl;
+        std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag
+        << " Timestamp: " << now << std::endl;
 
         if (packet->new_flag == 1) {
             AppPacket reply_packet;
