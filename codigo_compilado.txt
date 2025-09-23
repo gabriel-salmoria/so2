@@ -147,35 +147,137 @@ $(foreach main,$(COMPONENT_MAINS), \
 
 ------------------------------
 
-./project/include/api/rt_csvp.hpp:
+./project/include/components/sensor.hpp:
 
-#ifndef RT_CSVP_HPP
-#define RT_CSVP_HPP
+#pragma once
 
-#include "api/protocol.hpp"
-#include "api/nic.hpp"
+#include "component.hpp"
 
-// RT_CSVP é a implementação concreta do template Protocol.
-// Ele herda de Protocol<NIC>, especificando que usará a sua classe NIC.
-class RT_CSVP : public Protocol<NIC> {
+template<typename Protocol>
+class Sensor : public Component<Protocol> {
+protected:
+    float sampling_rate; // frequencia que o sensor realiza as leituras (intervalo entre as medições).
+    float last_reading; // para acessar a ultima leitura sem precisar fazer uma nova medição
+    bool data_ready; // indica se existe um novo dado p/ processamento
+
 public:
-    // O construtor passa o ponteiro da NIC para a classe base Protocol
-    // e também passa o número do protocolo que ele representa, lido do Traits.
-    RT_CSVP(NIC* nic);
-
-    // --- Implementação dos Métodos Virtuais Puros da Classe Protocol ---
-
-    // Constrói e envia um pacote do nosso protocolo.
-    int send(Address& from, Address& to, const void* data, unsigned int size) override;
-
-    // Extrai dados de um buffer recebido do nosso protocolo.
-    int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
-
-    // Simplesmente chama o free do NIC
-    void free(Buffer buf);
+    // --- AJUSTE AQUI: de std::string para int ---
+    Sensor(int sensor_id, Communicator<Protocol>* comm, float rate = 1.0f)
+        : Component<Protocol>(sensor_id, "SENSOR", comm), // Passa o ID como int
+          sampling_rate(rate), last_reading(0.0f), data_ready(false) {}
+    
+    virtual ~Sensor() = default;
+    
+    // --- Contrato do Sensor (métodos a serem implementados pelas classes filhas) ---
+    virtual float read() = 0;
+    virtual bool calibrate() = 0;
+    
+    // --- Getters e Setters ---
+    float getSamplingRate() const { return sampling_rate; }
+    void setSamplingRate(float rate) { sampling_rate = rate; }
+    
+    bool hasNewData() const { return data_ready; }
+    float getLastReading() const { return last_reading; }
+    
+   
 };
 
-#endif // RT_CSVP_HPP
+
+------------------------------
+
+./project/include/components/actuator.hpp:
+
+#pragma once
+
+#include "component.hpp"
+
+template<typename Protocol>
+class Actuator : public Component<Protocol> {
+protected:
+    float current_state;
+    float target_state;
+    float max_force; // valores minimo e maximo que o atuador pode atingir
+    float min_force;
+
+public:
+    // --- AJUSTE AQUI: de std::string para int ---
+    Actuator(int actuator_id, Communicator<Protocol>* comm, float min = 0.0f, float max = 100.0f)
+        : Component<Protocol>(actuator_id, "ACTUATOR", comm), 
+          current_state(0.0f), target_state(0.0f),
+          min_force(min), max_force(max) {}
+
+    virtual ~Actuator() = default;
+
+    // --- Métodos específicos de atuador ---
+    virtual bool setTarget(float target) {
+        if (target >= min_force && target <= max_force) {
+            target_state = target;
+            return true;
+        }
+        return false;
+    }
+
+    virtual float getCurrentState() const { return current_state; }
+    virtual float getTargetState() const { return target_state; }
+
+    float getMinForce() const { return min_force; }
+    float getMaxForce() const { return max_force; }
+
+};
+
+
+------------------------------
+
+./project/include/components/component.hpp:
+
+#pragma once
+
+#include <string>
+#include <iostream> // Incluído para std::cout
+
+#include "api/communicator.hpp"
+#include "helpers/message.hpp"
+#include "helpers/shm_layout.hpp"
+
+template<typename Protocol>
+class Component {
+public:
+    Component(int component_id, const std::string& component_type, Communicator<Protocol>* comm)
+    : _id(component_id), _type(component_type), _communicator(comm), _active(false), _port(0) {}
+
+    virtual ~Component() = default;
+
+    // --- Métodos do Contrato (a serem implementados pelas classes filhas)
+    virtual void initialize() = 0;
+    virtual void process() = 0;
+    virtual void shutdown() = 0;
+    virtual void handleMessage(const Message& msg) = 0; // Lógica para reagir a mensagens
+
+    // --- Métodos de Controle do Ciclo de Vida (concretos)
+    virtual void start() {
+        _active = true;
+        initialize();
+        std::cout << "[" << _id << "] Componente " << _type << " iniciado." << std::endl;
+    }
+
+    virtual void stop() {
+        _active = false;
+        shutdown();
+        std::cout << "[" << _id << "] Componente " << _type << " parado." << std::endl;
+    }
+
+    // --- Getters ---
+    bool isActive() const { return _active; }
+    //int getPort() const { return _port; }
+    std::string getType() const { return _type; }
+
+protected:
+    int _id;
+    std::string _type;
+    Communicator<Protocol>* _communicator;
+    bool _active;
+    Port _port;
+};
 
 
 ------------------------------
@@ -212,6 +314,126 @@ private:
 };
 
 #endif // SHARED_MEMORY_ENGINE_HPP
+
+
+------------------------------
+
+./project/include/api/communicator.hpp:
+
+#ifndef COMMUNICATOR_HPP
+#define COMMUNICATOR_HPP
+
+#include <iostream>
+
+#include "helpers/observer_interfaces.hpp"
+#include "helpers/message.hpp"
+#include "helpers/ethernet.hpp"
+#include "helpers/traits.hpp"
+
+// Forward-declare the Channel template (your Protocol class)
+template <typename T>
+class Protocol;
+
+// This class acts as an Observer of a Channel (Protocol), listening for messages
+// on a specific Port. It provides a simple, blocking send/receive interface for the application.
+template <typename Channel>
+class Communicator : public Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>
+{
+public:
+    // --- Type Definitions ---
+    using Observer = Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>;
+    using Buffer = typename Channel::Buffer;
+    using Address = typename Channel::Address;
+    using Port = typename Channel::Port;
+
+
+public:
+    // --- Method declaration ---
+    // Constructs a communicator and attaches it to a specific port
+    Communicator(Channel* channel, const Address& address);
+
+    //Destructor. Detaches the communicator from the channel.
+    ~Communicator();
+
+    // Broadcasts a message
+    bool send(const Message* message);
+
+    // Blocking call, message object needs to be instantiated before call
+    bool receive(Message* message);
+
+    const Address& getAddress() const {
+        return _address;
+    }
+
+private:
+    // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
+    void update(Port port, Buffer buf) override;
+
+private:
+    Channel* _channel; // Pointer to the protocol layer below
+    Port _port;        // The port this communicator is bound to
+    Address _address;  // The full address this communicator is bound to
+};
+
+
+// --- Method Implementations ---
+
+template <typename Channel>
+Communicator<Channel>::Communicator(Channel* channel, const Address& address)
+    : _channel(channel), _address(address)
+{
+    // Subscribe using the port from our full address.
+    _channel->attach(this, (Port)1);
+}
+
+template <typename Channel>
+Communicator<Channel>::~Communicator()
+{
+    // Unsubscribe from the channel.
+    _channel->detach(this, _port);
+}
+
+template <typename Channel>
+bool Communicator<Channel>::send(const Message* message) {
+    // Set the same port, but to broadcast
+    Address destination(Ethernet::BROADCAST, _address.port());
+    // Tell the channel to send our message from our port to the broadcast address.
+    return (_channel->send(_address, destination, message->data(), message->size()) > 0);
+}
+
+template <typename Channel>
+bool Communicator<Channel>::receive(Message* message)
+{
+    // 1. This is the blocking call. The application thread will sleep for up to
+    // RECEIVE_TIMEOUT milisseconds waiting for a message. If there isn't one, return false.
+    Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
+
+    if (!buf) {
+        return false;
+    }
+
+    // 2. We have received a buffer. Now, use the channel's utility 'receive' method
+    //    to parse the buffer and copy the payload into our message object.
+    Address from;
+    int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
+
+    // 3. We finaly free the buffer used for the receive communication
+    _channel->free(buf);
+
+    return (payload_size > 0);
+}
+
+template <typename Channel>
+void Communicator<Channel>::update(Port port, Buffer buf)
+{
+    // This is the callback from the Protocol layer.
+    // We call the base class's update method, which will put the buffer
+    // in a thread-safe queue and signal the semaphore that the receive()
+    // method is waiting on.
+    Observer::update((Port)1, buf);
+}
+
+#endif // COMMUNICATOR_HPP
 
 
 ------------------------------
@@ -342,214 +564,6 @@ private:
 
 ------------------------------
 
-./project/include/api/raw_socket_engine.hpp:
-
-// Salve como: project/include/api/raw_socket_engine.hpp
-
-#ifndef RAW_SOCKET_ENGINE_HPP
-#define RAW_SOCKET_ENGINE_HPP
-
-#include "engine.hpp"
-#include "helpers/ethernet_buffer.hpp"
-#include "helpers/traits.hpp"
-#include <atomic>
-#include <mutex>
-
-class RawSocketEngine : public Engine {
-public:
-    RawSocketEngine();
-    ~RawSocketEngine() override;
-
-    // --- Implementação da Interface da Engine ---
-
-    int send(Buffer buf) override;
-    int receive(Buffer buf) override;
-
-    Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
-    void free(Buffer buf) override;
-
-private:
-    Address get_self_mac_address();
-
-private:
-    int _socket_fd;
-    int _interface_index;
-    Address _mac_address;
-
-    // --- Pool de Buffers Privado com Ring Buffer ---
-    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS+1000;
-
-    // A memória para os objetos de buffer concretos continua pré-alocada.
-    EthernetFrameBuffer _buffer_pool[NUM_BUFFERS];
-
-    unsigned int _pool_head = 1;
-    unsigned int _pool_tail = 0;
-    std::atomic<uint> _pool_count = 0;
-
-    std::mutex _pool_mutex;
-};
-
-#endif // RAW_SOCKET_ENGINE_HPP
-
-
-------------------------------
-
-./project/include/api/communicator.hpp:
-
-#ifndef COMMUNICATOR_HPP
-#define COMMUNICATOR_HPP
-
-#include <iostream>
-
-#include "helpers/observer_interfaces.hpp"
-#include "helpers/message.hpp"
-#include "helpers/ethernet.hpp"
-#include "helpers/traits.hpp"
-
-// Forward-declare the Channel template (your Protocol class)
-template <typename T>
-class Protocol;
-
-// This class acts as an Observer of a Channel (Protocol), listening for messages
-// on a specific Port. It provides a simple, blocking send/receive interface for the application.
-template <typename Channel>
-class Communicator : public Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>
-{
-public:
-    // --- Type Definitions ---
-    using Observer = Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>;
-    using Buffer = typename Channel::Buffer;
-    using Address = typename Channel::Address;
-    using Port = typename Channel::Port;
-
-
-public:
-    // --- Method declaration ---
-    // Constructs a communicator and attaches it to a specific port
-    Communicator(Channel* channel, const Address& address);
-
-    //Destructor. Detaches the communicator from the channel.
-    ~Communicator();
-
-    // Broadcasts a message
-    bool send(const Message* message);
-
-    // Blocking call, message object needs to be instantiated before call
-    bool receive(Message* message);
-
-    const Address& getAddress() const {
-        return _address;
-    }
-
-private:
-    // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
-    void update(Port port, Buffer buf) override;
-
-private:
-    Channel* _channel; // Pointer to the protocol layer below
-    Port _port;        // The port this communicator is bound to
-    Address _address;  // The full address this communicator is bound to
-};
-
-
-// --- Method Implementations ---
-
-template <typename Channel>
-Communicator<Channel>::Communicator(Channel* channel, const Address& address)
-    : _channel(channel), _address(address)
-{
-    // Subscribe using the port from our full address.
-    _channel->attach(this, (Port)1);
-}
-
-template <typename Channel>
-Communicator<Channel>::~Communicator()
-{
-    // Unsubscribe from the channel.
-    _channel->detach(this, _port);
-}
-
-template <typename Channel>
-bool Communicator<Channel>::send(const Message* message) {
-    // Set the same port, but to broadcast
-    Address destination(Ethernet::BROADCAST, _address.port());
-    // Tell the channel to send our message from our port to the broadcast address.
-    return (_channel->send(_address, destination, message->data(), message->size()) > 0);
-}
-
-template <typename Channel>
-bool Communicator<Channel>::receive(Message* message)
-{
-    // 1. This is the blocking call. The application thread will sleep for up to
-    // RECEIVE_TIMEOUT milisseconds waiting for a message. If there isn't one, return false.
-    Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
-
-    if (!buf) {
-        return false;
-    }
-
-    // 2. We have received a buffer. Now, use the channel's utility 'receive' method
-    //    to parse the buffer and copy the payload into our message object.
-    Address from;
-    int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
-
-    // 3. We finaly free the buffer used for the receive communication
-    _channel->free(buf);
-
-    return (payload_size > 0);
-}
-
-template <typename Channel>
-void Communicator<Channel>::update(Port port, Buffer buf)
-{
-    // This is the callback from the Protocol layer.
-    // We call the base class's update method, which will put the buffer
-    // in a thread-safe queue and signal the semaphore that the receive()
-    // method is waiting on.
-    Observer::update((Port)1, buf);
-}
-
-#endif // COMMUNICATOR_HPP
-
-
-------------------------------
-
-./project/include/api/engine.hpp:
-
-#ifndef SOCKET_ENGINE_HPP
-#define SOCKET_ENGINE_HPP
-
-#include "helpers/ethernet.hpp"
-#include "helpers/abstract_buffer.hpp"
-
-#pragma once
-
-
-class Engine {
-
-public:
-
-    typedef Ethernet::Address Address;
-    typedef Ethernet::Protocol Protocol_Number;
-    typedef AbstractBuffer* Buffer;
-
-
-    virtual ~Engine() = default;
-
-    virtual int send(Buffer buf) = 0;
-    virtual int receive(Buffer buf) = 0;
-
-    virtual Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) = 0;
-    virtual void free(Buffer buf) = 0;
-
-};
-
-
-#endif
-
-
-------------------------------
-
 ./project/include/api/nic.hpp:
 
 #ifndef NIC_HPP
@@ -636,343 +650,271 @@ private:
 
 ------------------------------
 
-./project/include/components/actuator.hpp:
+./project/include/api/raw_socket_engine.hpp:
+
+// Salve como: project/include/api/raw_socket_engine.hpp
+
+#ifndef RAW_SOCKET_ENGINE_HPP
+#define RAW_SOCKET_ENGINE_HPP
+
+#include "engine.hpp"
+#include "helpers/ethernet_buffer.hpp"
+#include "helpers/traits.hpp"
+#include <atomic>
+#include <mutex>
+
+class RawSocketEngine : public Engine {
+public:
+    RawSocketEngine();
+    ~RawSocketEngine() override;
+
+    // --- Implementação da Interface da Engine ---
+
+    int send(Buffer buf) override;
+    int receive(Buffer buf) override;
+
+    Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
+    void free(Buffer buf) override;
+
+private:
+    Address get_self_mac_address();
+
+private:
+    int _socket_fd;
+    int _interface_index;
+    Address _mac_address;
+
+    // --- Pool de Buffers Privado com Ring Buffer ---
+    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS+1000;
+
+    // A memória para os objetos de buffer concretos continua pré-alocada.
+    EthernetFrameBuffer _buffer_pool[NUM_BUFFERS];
+
+    unsigned int _pool_head = 1;
+    unsigned int _pool_tail = 0;
+    std::atomic<uint> _pool_count = 0;
+
+    std::mutex _pool_mutex;
+};
+
+#endif // RAW_SOCKET_ENGINE_HPP
+
+
+------------------------------
+
+./project/include/api/rt_csvp.hpp:
+
+#ifndef RT_CSVP_HPP
+#define RT_CSVP_HPP
+
+#include "api/protocol.hpp"
+#include "api/nic.hpp"
+
+// RT_CSVP é a implementação concreta do template Protocol.
+// Ele herda de Protocol<NIC>, especificando que usará a sua classe NIC.
+class RT_CSVP : public Protocol<NIC> {
+public:
+    // O construtor passa o ponteiro da NIC para a classe base Protocol
+    // e também passa o número do protocolo que ele representa, lido do Traits.
+    RT_CSVP(NIC* nic);
+
+    // --- Implementação dos Métodos Virtuais Puros da Classe Protocol ---
+
+    // Constrói e envia um pacote do nosso protocolo.
+    int send(Address& from, Address& to, const void* data, unsigned int size) override;
+
+    // Extrai dados de um buffer recebido do nosso protocolo.
+    int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
+
+    // Simplesmente chama o free do NIC
+    void free(Buffer buf);
+};
+
+#endif // RT_CSVP_HPP
+
+
+------------------------------
+
+./project/include/api/engine.hpp:
+
+#ifndef SOCKET_ENGINE_HPP
+#define SOCKET_ENGINE_HPP
+
+#include "helpers/ethernet.hpp"
+#include "helpers/abstract_buffer.hpp"
 
 #pragma once
 
-#include "component.hpp"
 
-template<typename Protocol>
-class Actuator : public Component<Protocol> {
-protected:
-    float current_state;
-    float target_state;
-    float max_force; // valores minimo e maximo que o atuador pode atingir
-    float min_force;
+class Engine {
 
 public:
-    // --- AJUSTE AQUI: de std::string para int ---
-    Actuator(int actuator_id, Communicator<Protocol>* comm, float min = 0.0f, float max = 100.0f)
-        : Component<Protocol>(actuator_id, "ACTUATOR", comm), 
-          current_state(0.0f), target_state(0.0f),
-          min_force(min), max_force(max) {}
 
-    virtual ~Actuator() = default;
+    typedef Ethernet::Address Address;
+    typedef Ethernet::Protocol Protocol_Number;
+    typedef AbstractBuffer* Buffer;
 
-    // --- Métodos específicos de atuador ---
-    virtual bool setTarget(float target) {
-        if (target >= min_force && target <= max_force) {
-            target_state = target;
-            return true;
-        }
-        return false;
-    }
 
-    virtual float getCurrentState() const { return current_state; }
-    virtual float getTargetState() const { return target_state; }
+    virtual ~Engine() = default;
 
-    float getMinForce() const { return min_force; }
-    float getMaxForce() const { return max_force; }
+    virtual int send(Buffer buf) = 0;
+    virtual int receive(Buffer buf) = 0;
 
+    virtual Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) = 0;
+    virtual void free(Buffer buf) = 0;
+
+};
+
+
+#endif
+
+
+------------------------------
+
+./project/include/helpers/abstract_buffer.hpp:
+
+#pragma once
+#include "ethernet.hpp" // Para os tipos de Endereço e Protocolo
+
+// A interface que TODO o buffer no sistema deve implementar.
+class AbstractBuffer {
+public:
+    virtual ~AbstractBuffer() = default;
+
+    // --- Métodos para a Camada de Enlace (usados pela NIC) ---
+    virtual Ethernet::Address get_destination_mac() const = 0;
+    virtual Ethernet::Address get_source_mac() const = 0;
+    virtual Ethernet::Protocol get_ether_type() const = 0;
+
+    virtual void set_destination_mac(const Ethernet::Address& addr) = 0;
+    virtual void set_source_mac(const Ethernet::Address& addr) = 0;
+    virtual void set_ether_type(Ethernet::Protocol type) = 0;
+
+    // --- Métodos para o Payload (usados pelo Protocol e superiores) ---
+    virtual void* get_payload_ptr() = 0;
+    virtual unsigned int get_payload_size() const = 0;
+    virtual void set_payload_size(unsigned int size) = 0;
 };
 
 
 ------------------------------
 
-./project/include/components/sensor.hpp:
+./project/include/helpers/packets.hpp:
 
-#pragma once
-
-#include "component.hpp"
-
-template<typename Protocol>
-class Sensor : public Component<Protocol> {
-protected:
-    float sampling_rate; // frequencia que o sensor realiza as leituras (intervalo entre as medições).
-    float last_reading; // para acessar a ultima leitura sem precisar fazer uma nova medição
-    bool data_ready; // indica se existe um novo dado p/ processamento
-
-public:
-    // --- AJUSTE AQUI: de std::string para int ---
-    Sensor(int sensor_id, Communicator<Protocol>* comm, float rate = 1.0f)
-        : Component<Protocol>(sensor_id, "SENSOR", comm), // Passa o ID como int
-          sampling_rate(rate), last_reading(0.0f), data_ready(false) {}
-    
-    virtual ~Sensor() = default;
-    
-    // --- Contrato do Sensor (métodos a serem implementados pelas classes filhas) ---
-    virtual float read() = 0;
-    virtual bool calibrate() = 0;
-    
-    // --- Getters e Setters ---
-    float getSamplingRate() const { return sampling_rate; }
-    void setSamplingRate(float rate) { sampling_rate = rate; }
-    
-    bool hasNewData() const { return data_ready; }
-    float getLastReading() const { return last_reading; }
-    
-   
-};
-
-
-------------------------------
-
-./project/include/components/component.hpp:
-
-#pragma once
-
-#include <string>
-#include <iostream> // Incluído para std::cout
-
-#include "api/communicator.hpp"
-#include "helpers/message.hpp"
 #include "helpers/shm_layout.hpp"
 
-template<typename Protocol>
-class Component {
-public:
-    Component(int component_id, const std::string& component_type, Communicator<Protocol>* comm)
-    : _id(component_id), _type(component_type), _communicator(comm), _active(false), _port(0) {}
+#include <chrono>
 
-    virtual ~Component() = default;
-
-    // --- Métodos do Contrato (a serem implementados pelas classes filhas)
-    virtual void initialize() = 0;
-    virtual void process() = 0;
-    virtual void shutdown() = 0;
-    virtual void handleMessage(const Message& msg) = 0; // Lógica para reagir a mensagens
-
-    // --- Métodos de Controle do Ciclo de Vida (concretos)
-    virtual void start() {
-        _active = true;
-        initialize();
-        std::cout << "[" << _id << "] Componente " << _type << " iniciado." << std::endl;
-    }
-
-    virtual void stop() {
-        _active = false;
-        shutdown();
-        std::cout << "[" << _id << "] Componente " << _type << " parado." << std::endl;
-    }
-
-    // --- Getters ---
-    bool isActive() const { return _active; }
-    //int getPort() const { return _port; }
-    std::string getType() const { return _type; }
-
-protected:
-    int _id;
-    std::string _type;
-    Communicator<Protocol>* _communicator;
-    bool _active;
-    Port _port;
-};
+// --- Type Definitions ---
+const DataType ACCELERATION_INFO    = 1;
+const DataType SPEED_INFO           = 2;
 
 
-------------------------------
+struct AppPacket {
+    uint8_t sender_mac[6];
+    uint8_t new_flag; // 1 se novo, 0 se já lido
+    int value;
+} __attribute__((packed));
 
-./project/include/helpers/shm_buffer.hpp:
 
-// Salve como: project/include/api/shm_buffer.hpp
+// --- Brake ---
 
-#pragma once
+// Pacote de comando para este atuador
+struct BrakeCommandPacket {
+    int target_id;
+    float target_percentage; // Ex: 0.0 a 100.0
+    int timestamp;
+} __attribute__((packed));
 
-#include "abstract_buffer.hpp"
-#include "shm_layout.hpp" // Onde o DataBuffer está definido
 
-// Forward declaration para a amizade (friend)
-class SharedMemoryEngine; 
+// Pacote de dados específico para este sensor
+struct SpeedDataPacket {
+    int sensor_id;
+    float speed_kmh;
+    int timestamp;
+} __attribute__((packed));
 
-class ShmBufferWrapper : public AbstractBuffer {
-    friend class SharedMemoryEngine;
 
-private:
-    DataBuffer* _shm_buffer_ptr; // Um ponteiro para o buffer na memória partilhada
-    unsigned int _current_payload_size; // Guardamos o tamanho do payload localmente
+// --- Accelerator ---
 
-public:
-    explicit ShmBufferWrapper(DataBuffer* ptr);
-    ~ShmBufferWrapper() override = default;
+// Pacote de comando para este atuador
+struct AcceleratorCommandPacket {
+    int target_id;
+    float target_percentage; // Ex: 0.0 a 100.0
+    int timestamp;
+} __attribute__((packed));
 
-    // Método para re-inicializar o wrapper com um novo ponteiro.
-    void init(DataBuffer* ptr);
 
-    // --- Implementação da Interface Abstrata ---
+// Pacote de dados específico para este sensor
+struct AccelerationDataPacket {
+    int sensor_id;
+    float Acceleration_ms2;
+    int timestamp;
+} __attribute__((packed));
 
-    Ethernet::Address get_destination_mac() const override;
-    void set_destination_mac(const Ethernet::Address& addr) override;
 
-    Ethernet::Address get_source_mac() const override;
-    void set_source_mac(const Ethernet::Address& addr) override;
 
-    Ethernet::Protocol get_ether_type() const override;
-    void set_ether_type(Ethernet::Protocol type) override;
+// helper function to get current time in microseconds
+inline long long now_us() {
+    using namespace std;
+    using namespace chrono;
 
-    void* get_payload_ptr() override;
-    unsigned int get_payload_size() const override;
-    void set_payload_size(unsigned int size) override;
-
-private:
-    /**
-     * @brief Retorna um ponteiro para o DataBuffer subjacente na memória partilhada.
-     * Privado para que apenas a Engine (classe amiga) o possa usar.
-     */
-    DataBuffer* get_underlying_buffer();
-};
+    auto tp = system_clock::now();
+    auto us = duration_cast<microseconds>(tp.time_since_epoch());
+    return us.count();
+}
 
 
 ------------------------------
 
-./project/include/helpers/observer_interfaces.hpp:
+./project/include/helpers/buffer.hpp:
 
-#ifndef CONCURRENT_OBSERVER_H
-#define CONCURRENT_OBSERVER_H
+#ifndef BUFFER_HPP
+#define BUFFER_HPP
 
-#include <set>
-#include <queue>
-#include <mutex>
-#include <condition_variable>
+#include <cstddef> // For size_t
 
-
-// Forward declarations (kept for your architecture)
-template <typename T, typename Condition = void>
-class Conditional_Data_Observer;
-
-template <typename T, typename Condition = void>
-class Conditionally_Data_Observed;
-
-
-
-// forward declaration so that we can friend the class
-template<typename D, typename C = void>
-class Concurrent_Observer;
-
-
-
-// definition for the Observed class
-template<typename Data, typename Condition = void>
-class Concurrent_Observed {
-    friend class Concurrent_Observer<Data, Condition>;
-
+// A wrapper for raw memory data for easier manipulation
+template <typename T>
+class Buffer {
 public:
-    typedef Data Observed_Data;
-    typedef Condition Observing_Condition;
+    Buffer(T* data_ptr = nullptr, size_t capacity = 0)
+        : _data(data_ptr), _size(0), _capacity(capacity) {}
 
-    struct Compare {
-        bool operator()(
-            const Concurrent_Observer<Data,Condition>* a,
-            const Concurrent_Observer<Data,Condition>* b
-        ) const {
-            return a->rank() < b->rank();
-        }
-    };
-
-    typedef std::set<Concurrent_Observer<Data, Condition>*, Compare> Observers;
-
-public:
-    Concurrent_Observed() {}
-    ~Concurrent_Observed() {}
-
-    void attach(Concurrent_Observer<Data, Condition> * o, Condition c) {
-        o->_rank = c;
-        _observers.insert(o);
+    // Returns a pointer to the raw data. (R/W)
+    T* data() {
+        return _data;
     }
 
-    // possibly will remove the condition from this function
-    void detach(Concurrent_Observer<Data, Condition> * o, Condition c) {
-        _observers.erase(o);
+    // Returns a const pointer to the raw data. (Read only)
+    const T* data() const {
+        return _data;
     }
 
-    bool notify(Condition c, Data d) {
-        bool notified = false;
+    // Returns the current logical size of the data in the buffer.
+    size_t size() const {
+        return _size;
+    }
 
-        for (auto obs : _observers) {
-            if (obs->rank() == c) {
-                obs->update(c, d);
-                notified = true;
-            }
+    // Sets the logical size of the data in the buffer (within capacity).
+    void size(size_t new_size) {
+        if (new_size <= _capacity) {
+            _size = new_size;
         }
+    }
 
-        return notified;
+    // Returns the total capacity of the buffer.
+    size_t capacity() const {
+        return _capacity;
     }
 
 private:
-    Observers _observers;
+    T* _data;           // Pointer to the actual memory block (e.g., an Ethernet::Frame)
+    size_t _size;       // How much data is currently in the buffer
+    size_t _capacity;   // The total size of the allocated memory block
 };
 
-
-// actual definition for the observer class
-template<typename Data, typename Condition>
-class Concurrent_Observer {
-    friend class Concurrent_Observed<Data, Condition>;
-
-public:
-    typedef Data Observed_Data;
-    typedef Condition Observing_Condition;
-
-public:
-    Concurrent_Observer() : _count(0) {}
-    ~Concurrent_Observer() {}
-
-
-    virtual void update(Condition, Data  d) {
-        {
-            std::lock_guard<std::mutex> lock(_mtx);
-            _data.push(d);
-            ++_count;
-        }
-        _cv.notify_one();
-    }
-
-    Data updated() {
-        std::unique_lock<std::mutex> lock(_mtx);
-
-        _cv.wait(lock, [&]{
-            return _count > 0;
-        });
-
-        Data val = _data.front();
-        _data.pop();
-        --_count;
-        return val;
-    }
-
-    /**
-     * @brief Espera por um item por um período de tempo limitado.
-     * * @param timeout O tempo máximo de espera.
-     * @return O item de dados se um chegar a tempo, ou nullptr se o timeout ocorrer.
-     */
-    Data updated_for(const std::chrono::milliseconds& timeout) {
-        std::unique_lock<std::mutex> lock(_mtx);
-
-        // Espera no máximo pelo tempo de timeout.
-        if (_cv.wait_for(lock, timeout, [&]{ return _count > 0; })) {
-            // Se wait_for retornou true, significa que a condição foi satisfeita.
-            Data val = _data.front();
-            _data.pop();
-            --_count;
-            return val;
-        }
-
-        // Se wait_for retornou false, o timeout foi atingido.
-        return Data{};
-    }
-
-    Condition rank() const { return _rank; }
-
-private:
-    // stl equivalent of the definitions of the API, so that
-    // we don't implement every single thing
-    std::queue<Data> _data;
-    std::mutex _mtx;
-
-    std::condition_variable _cv;
-
-    int _count;
-    Condition _rank;
-};
-
-#endif // CONCURRENT_OBSERVER_H
+#endif // BUFFER_HPP
 
 
 ------------------------------
@@ -1508,154 +1450,6 @@ struct SharedMemoryLayout {
 
 ------------------------------
 
-./project/include/helpers/packets.hpp:
-
-#include "helpers/shm_layout.hpp"
-
-#include <chrono>
-
-// --- Type Definitions ---
-const DataType ACCELERATION_INFO    = 1;
-const DataType SPEED_INFO           = 2;
-
-
-struct AppPacket {
-    uint8_t sender_mac[6];
-    uint8_t new_flag; // 1 se novo, 0 se já lido
-    int value;
-} __attribute__((packed));
-
-
-// --- Brake ---
-
-// Pacote de comando para este atuador
-struct BrakeCommandPacket {
-    int target_id;
-    float target_percentage; // Ex: 0.0 a 100.0
-    int timestamp;
-} __attribute__((packed));
-
-
-// Pacote de dados específico para este sensor
-struct SpeedDataPacket {
-    int sensor_id;
-    float speed_kmh;
-    int timestamp;
-} __attribute__((packed));
-
-
-// --- Accelerator ---
-
-// Pacote de comando para este atuador
-struct AcceleratorCommandPacket {
-    int target_id;
-    float target_percentage; // Ex: 0.0 a 100.0
-    int timestamp;
-} __attribute__((packed));
-
-
-// Pacote de dados específico para este sensor
-struct AccelerationDataPacket {
-    int sensor_id;
-    float Acceleration_ms2;
-    int timestamp;
-} __attribute__((packed));
-
-
-
-// helper function to get current time in microseconds
-inline long long now_us() {
-    using namespace std;
-    using namespace chrono;
-
-    auto tp = system_clock::now();
-    auto us = duration_cast<microseconds>(tp.time_since_epoch());
-    return us.count();
-}
-
-
-------------------------------
-
-./project/include/helpers/abstract_buffer.hpp:
-
-#pragma once
-#include "ethernet.hpp" // Para os tipos de Endereço e Protocolo
-
-// A interface que TODO o buffer no sistema deve implementar.
-class AbstractBuffer {
-public:
-    virtual ~AbstractBuffer() = default;
-
-    // --- Métodos para a Camada de Enlace (usados pela NIC) ---
-    virtual Ethernet::Address get_destination_mac() const = 0;
-    virtual Ethernet::Address get_source_mac() const = 0;
-    virtual Ethernet::Protocol get_ether_type() const = 0;
-
-    virtual void set_destination_mac(const Ethernet::Address& addr) = 0;
-    virtual void set_source_mac(const Ethernet::Address& addr) = 0;
-    virtual void set_ether_type(Ethernet::Protocol type) = 0;
-
-    // --- Métodos para o Payload (usados pelo Protocol e superiores) ---
-    virtual void* get_payload_ptr() = 0;
-    virtual unsigned int get_payload_size() const = 0;
-    virtual void set_payload_size(unsigned int size) = 0;
-};
-
-
-------------------------------
-
-./project/include/helpers/buffer.hpp:
-
-#ifndef BUFFER_HPP
-#define BUFFER_HPP
-
-#include <cstddef> // For size_t
-
-// A wrapper for raw memory data for easier manipulation
-template <typename T>
-class Buffer {
-public:
-    Buffer(T* data_ptr = nullptr, size_t capacity = 0)
-        : _data(data_ptr), _size(0), _capacity(capacity) {}
-
-    // Returns a pointer to the raw data. (R/W)
-    T* data() {
-        return _data;
-    }
-
-    // Returns a const pointer to the raw data. (Read only)
-    const T* data() const {
-        return _data;
-    }
-
-    // Returns the current logical size of the data in the buffer.
-    size_t size() const {
-        return _size;
-    }
-
-    // Sets the logical size of the data in the buffer (within capacity).
-    void size(size_t new_size) {
-        if (new_size <= _capacity) {
-            _size = new_size;
-        }
-    }
-
-    // Returns the total capacity of the buffer.
-    size_t capacity() const {
-        return _capacity;
-    }
-
-private:
-    T* _data;           // Pointer to the actual memory block (e.g., an Ethernet::Frame)
-    size_t _size;       // How much data is currently in the buffer
-    size_t _capacity;   // The total size of the allocated memory block
-};
-
-#endif // BUFFER_HPP
-
-
-------------------------------
-
 ./project/include/helpers/traits.hpp:
 
 // In Traits.hpp
@@ -1695,118 +1489,6 @@ struct Traits<Communicator<T>> {
 };
 
 #endif // TRAITS_HPP
-
-
-------------------------------
-
-./project/include/helpers/message.hpp:
-
-#ifndef MESSAGE_HPP
-#define MESSAGE_HPP
-
-#include <vector>   // Required for std::vector, which manages the message's data buffer.
-#include <cstdint>  // Required for fixed-width types like uint8_t.
-#include <cstring>  // Required for memcpy, used to safely copy data into the buffer.
-
-// Class responsible for abstracting data pointers for communicators
-class Message {
-public:
-    // Constructor for empty message with unknown future size, used for receive
-    Message() = default;
-
-    // Create a message and loads "size" bytes of data from "data" pointer to it
-    Message(const void* data, size_t size) {
-        setData(data, size);
-    }
-
-    // Copies "size" byters from "data" pointer
-    void setData(const void* data, size_t size) {
-        const uint8_t* byte_ptr = static_cast<const uint8_t*>(data);   // Cast the void pointer to a byte pointer
-        _data.assign(byte_ptr, byte_ptr + size);                       // and assign the data to the vector
-    }
-
-    // Resize the data buffer to a new size
-    void resize(size_t new_size) {
-        _data.resize(new_size);
-    }
-
-    // Returns void pointer to the data -> READ / WRITE
-    void* data() {
-        return _data.data();
-    }
-
-    // Return void pointer to the data -> READ ONLY
-    const void* data() const {
-        return _data.data();
-    }
-
-    // Return the size of the data stored in the buffer
-    size_t size() const {
-        return _data.size();
-    }
-
-    // Returns the total allocated capacity of the internal buffer
-    size_t capacity() const {
-        return _data.capacity();
-    }
-
-private:
-    // The internal buffer that holds the message data.
-    std::vector<uint8_t> _data;
-};
-
-#endif // MESSAGE_HPP
-
-
-------------------------------
-
-./project/include/helpers/ethernet_buffer.hpp:
-
-#pragma once
-
-#include "abstract_buffer.hpp"
-#include "ethernet.hpp"
-
-class EthernetFrameBuffer : public AbstractBuffer {
-private:
-    Ethernet::Frame _frame;
-    unsigned int _current_payload_size;
-
-public:
-    EthernetFrameBuffer() : _current_payload_size(0) {}
-    ~EthernetFrameBuffer() override = default;
-
-    // --- Implementação da Interface para a Camada de Enlace ---
-
-    Ethernet::Address get_destination_mac() const override { return _frame.mac_destination; }
-    void set_destination_mac(const Ethernet::Address& addr) override { _frame.mac_destination = addr; }
-
-    Ethernet::Address get_source_mac() const override { return _frame.mac_source; }
-    void set_source_mac(const Ethernet::Address& addr) override { _frame.mac_source = addr; }
-
-    Ethernet::Protocol get_ether_type() const override { return _frame.protocol; }
-    void set_ether_type(Ethernet::Protocol type) override { _frame.protocol = type; }
-
-    // --- Implementação da Interface para o Payload ---
-
-    void* get_payload_ptr() override { return _frame.payload; }
-    
-    unsigned int get_payload_size() const override { return _current_payload_size; }
-    void set_payload_size(unsigned int size) override { _current_payload_size = size; }
-
-    // --- Método específico para a RawSocketEngine ---
-    
-    /**
-     * @brief Fornece um ponteiro para o início do frame completo (cabeçalho + payload).
-     * Necessário para a chamada de sistema sendto().
-     */
-    void* get_frame_ptr() { return &_frame; }
-    
-    /**
-     * @brief Retorna o tamanho total do frame (cabeçalho + payload).
-     */
-    unsigned int get_frame_size() const { return sizeof(Ethernet::Header) + _current_payload_size; }
-};
 
 
 ------------------------------
@@ -1880,6 +1562,324 @@ public:
 
 ------------------------------
 
+./project/include/helpers/message.hpp:
+
+#ifndef MESSAGE_HPP
+#define MESSAGE_HPP
+
+#include <vector>   // Required for std::vector, which manages the message's data buffer.
+#include <cstdint>  // Required for fixed-width types like uint8_t.
+#include <cstring>  // Required for memcpy, used to safely copy data into the buffer.
+
+// Class responsible for abstracting data pointers for communicators
+class Message {
+public:
+    // Constructor for empty message with unknown future size, used for receive
+    Message() = default;
+
+    // Create a message and loads "size" bytes of data from "data" pointer to it
+    Message(const void* data, size_t size) {
+        setData(data, size);
+    }
+
+    // Copies "size" byters from "data" pointer
+    void setData(const void* data, size_t size) {
+        const uint8_t* byte_ptr = static_cast<const uint8_t*>(data);   // Cast the void pointer to a byte pointer
+        _data.assign(byte_ptr, byte_ptr + size);                       // and assign the data to the vector
+    }
+
+    // Resize the data buffer to a new size
+    void resize(size_t new_size) {
+        _data.resize(new_size);
+    }
+
+    // Returns void pointer to the data -> READ / WRITE
+    void* data() {
+        return _data.data();
+    }
+
+    // Return void pointer to the data -> READ ONLY
+    const void* data() const {
+        return _data.data();
+    }
+
+    // Return the size of the data stored in the buffer
+    size_t size() const {
+        return _data.size();
+    }
+
+    // Returns the total allocated capacity of the internal buffer
+    size_t capacity() const {
+        return _data.capacity();
+    }
+
+private:
+    // The internal buffer that holds the message data.
+    std::vector<uint8_t> _data;
+};
+
+#endif // MESSAGE_HPP
+
+
+------------------------------
+
+./project/include/helpers/shm_buffer.hpp:
+
+// Salve como: project/include/api/shm_buffer.hpp
+
+#pragma once
+
+#include "abstract_buffer.hpp"
+#include "shm_layout.hpp" // Onde o DataBuffer está definido
+
+// Forward declaration para a amizade (friend)
+class SharedMemoryEngine; 
+
+class ShmBufferWrapper : public AbstractBuffer {
+    friend class SharedMemoryEngine;
+
+private:
+    DataBuffer* _shm_buffer_ptr; // Um ponteiro para o buffer na memória partilhada
+    unsigned int _current_payload_size; // Guardamos o tamanho do payload localmente
+
+public:
+    explicit ShmBufferWrapper(DataBuffer* ptr);
+    ~ShmBufferWrapper() override = default;
+
+    // Método para re-inicializar o wrapper com um novo ponteiro.
+    void init(DataBuffer* ptr);
+
+    // --- Implementação da Interface Abstrata ---
+
+    Ethernet::Address get_destination_mac() const override;
+    void set_destination_mac(const Ethernet::Address& addr) override;
+
+    Ethernet::Address get_source_mac() const override;
+    void set_source_mac(const Ethernet::Address& addr) override;
+
+    Ethernet::Protocol get_ether_type() const override;
+    void set_ether_type(Ethernet::Protocol type) override;
+
+    void* get_payload_ptr() override;
+    unsigned int get_payload_size() const override;
+    void set_payload_size(unsigned int size) override;
+
+private:
+    /**
+     * @brief Retorna um ponteiro para o DataBuffer subjacente na memória partilhada.
+     * Privado para que apenas a Engine (classe amiga) o possa usar.
+     */
+    DataBuffer* get_underlying_buffer();
+};
+
+
+------------------------------
+
+./project/include/helpers/ethernet_buffer.hpp:
+
+#pragma once
+
+#include "abstract_buffer.hpp"
+#include "ethernet.hpp"
+
+class EthernetFrameBuffer : public AbstractBuffer {
+private:
+    Ethernet::Frame _frame;
+    unsigned int _current_payload_size;
+
+public:
+    EthernetFrameBuffer() : _current_payload_size(0) {}
+    ~EthernetFrameBuffer() override = default;
+
+    // --- Implementação da Interface para a Camada de Enlace ---
+
+    Ethernet::Address get_destination_mac() const override { return _frame.mac_destination; }
+    void set_destination_mac(const Ethernet::Address& addr) override { _frame.mac_destination = addr; }
+
+    Ethernet::Address get_source_mac() const override { return _frame.mac_source; }
+    void set_source_mac(const Ethernet::Address& addr) override { _frame.mac_source = addr; }
+
+    Ethernet::Protocol get_ether_type() const override { return _frame.protocol; }
+    void set_ether_type(Ethernet::Protocol type) override { _frame.protocol = type; }
+
+    // --- Implementação da Interface para o Payload ---
+
+    void* get_payload_ptr() override { return _frame.payload; }
+    
+    unsigned int get_payload_size() const override { return _current_payload_size; }
+    void set_payload_size(unsigned int size) override { _current_payload_size = size; }
+
+    // --- Método específico para a RawSocketEngine ---
+    
+    /**
+     * @brief Fornece um ponteiro para o início do frame completo (cabeçalho + payload).
+     * Necessário para a chamada de sistema sendto().
+     */
+    void* get_frame_ptr() { return &_frame; }
+    
+    /**
+     * @brief Retorna o tamanho total do frame (cabeçalho + payload).
+     */
+    unsigned int get_frame_size() const { return sizeof(Ethernet::Header) + _current_payload_size; }
+};
+
+
+------------------------------
+
+./project/include/helpers/observer_interfaces.hpp:
+
+#ifndef CONCURRENT_OBSERVER_H
+#define CONCURRENT_OBSERVER_H
+
+#include <set>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+
+
+// Forward declarations (kept for your architecture)
+template <typename T, typename Condition = void>
+class Conditional_Data_Observer;
+
+template <typename T, typename Condition = void>
+class Conditionally_Data_Observed;
+
+
+
+// forward declaration so that we can friend the class
+template<typename D, typename C = void>
+class Concurrent_Observer;
+
+
+
+// definition for the Observed class
+template<typename Data, typename Condition = void>
+class Concurrent_Observed {
+    friend class Concurrent_Observer<Data, Condition>;
+
+public:
+    typedef Data Observed_Data;
+    typedef Condition Observing_Condition;
+
+    struct Compare {
+        bool operator()(
+            const Concurrent_Observer<Data,Condition>* a,
+            const Concurrent_Observer<Data,Condition>* b
+        ) const {
+            return a->rank() < b->rank();
+        }
+    };
+
+    typedef std::set<Concurrent_Observer<Data, Condition>*, Compare> Observers;
+
+public:
+    Concurrent_Observed() {}
+    ~Concurrent_Observed() {}
+
+    void attach(Concurrent_Observer<Data, Condition> * o, Condition c) {
+        o->_rank = c;
+        _observers.insert(o);
+    }
+
+    // possibly will remove the condition from this function
+    void detach(Concurrent_Observer<Data, Condition> * o, Condition c) {
+        _observers.erase(o);
+    }
+
+    bool notify(Condition c, Data d) {
+        bool notified = false;
+
+        for (auto obs : _observers) {
+            if (obs->rank() == c) {
+                obs->update(c, d);
+                notified = true;
+            }
+        }
+
+        return notified;
+    }
+
+private:
+    Observers _observers;
+};
+
+
+// actual definition for the observer class
+template<typename Data, typename Condition>
+class Concurrent_Observer {
+    friend class Concurrent_Observed<Data, Condition>;
+
+public:
+    typedef Data Observed_Data;
+    typedef Condition Observing_Condition;
+
+public:
+    Concurrent_Observer() : _count(0) {}
+    ~Concurrent_Observer() {}
+
+
+    virtual void update(Condition, Data  d) {
+        {
+            std::lock_guard<std::mutex> lock(_mtx);
+            _data.push(d);
+            ++_count;
+        }
+        _cv.notify_one();
+    }
+
+    Data updated() {
+        std::unique_lock<std::mutex> lock(_mtx);
+
+        _cv.wait(lock, [&]{
+            return _count > 0;
+        });
+
+        Data val = _data.front();
+        _data.pop();
+        --_count;
+        return val;
+    }
+
+    /**
+     * @brief Espera por um item por um período de tempo limitado.
+     * * @param timeout O tempo máximo de espera.
+     * @return O item de dados se um chegar a tempo, ou nullptr se o timeout ocorrer.
+     */
+    Data updated_for(const std::chrono::milliseconds& timeout) {
+        std::unique_lock<std::mutex> lock(_mtx);
+
+        // Espera no máximo pelo tempo de timeout.
+        if (_cv.wait_for(lock, timeout, [&]{ return _count > 0; })) {
+            // Se wait_for retornou true, significa que a condição foi satisfeita.
+            Data val = _data.front();
+            _data.pop();
+            --_count;
+            return val;
+        }
+
+        // Se wait_for retornou false, o timeout foi atingido.
+        return Data{};
+    }
+
+    Condition rank() const { return _rank; }
+
+private:
+    // stl equivalent of the definitions of the API, so that
+    // we don't implement every single thing
+    std::queue<Data> _data;
+    std::mutex _mtx;
+
+    std::condition_variable _cv;
+
+    int _count;
+    Condition _rank;
+};
+
+#endif // CONCURRENT_OBSERVER_H
+
+
+------------------------------
+
 ./project/tests/test_nic.cpp:
 
 
@@ -1888,6 +1888,1152 @@ public:
 
 ./project/tests/test_engine.cpp:
 
+
+
+------------------------------
+
+./project/src/components/sensors/acceleration_sensor/main.cpp:
+
+#include "AccelerationSensor.hpp"
+#include "api/nic.hpp"
+#include "api/shared_memory_engine.hpp"
+
+#include "helpers/packets.hpp"
+#include "api/rt_csvp.hpp"
+
+#include <future>
+
+int main() {
+    try {
+        SharedMemoryEngine engine;
+        engine.SetType(ACCELERATION_INFO);
+        NIC nic(&engine);
+        RT_CSVP channel(&nic);
+
+        const RT_CSVP::Port SENSOR_PORT = 2002;
+        RT_CSVP::Address sensor_address(NIC::Address(), SENSOR_PORT);
+        Communicator<RT_CSVP> comm(&channel, sensor_address);
+
+        AccelerationSensor Acceleration_sensor(101, &comm);
+
+
+        Acceleration_sensor.start();
+
+        // Mantém o processo principal vivo
+        std::promise<void>().get_future().wait();
+
+    } catch (const std::exception& e) {
+        std::cerr << "Erro no processo AccelerationSensor: " << e.what() << std::endl;
+    }
+    return 0;
+}
+
+
+------------------------------
+
+./project/src/components/sensors/acceleration_sensor/AccelerationSensor.cpp:
+
+#include "AccelerationSensor.hpp"
+#include "helpers/packets.hpp"
+
+#include <iostream>
+#include <random>
+#include <chrono>
+
+AccelerationSensor::AccelerationSensor(int id, Communicator<RT_CSVP>* comm)
+    : Sensor<RT_CSVP>(id, comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
+
+AccelerationSensor::~AccelerationSensor() {
+    if (_running) shutdown();
+}
+
+void AccelerationSensor::initialize() {
+    _running = true;
+    calibrate();
+    _process_thread = std::thread(&AccelerationSensor::process, this);
+}
+
+void AccelerationSensor::shutdown() {
+    _running = false;
+    if (_process_thread.joinable()) _process_thread.join();
+}
+
+void AccelerationSensor::process() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    while (_running) {
+        float new_Acceleration = read();
+        long long timestamp = now_us();
+
+        std::cout << "[" << _id << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
+        " Timestamp: " << timestamp << std::endl;
+
+        AccelerationDataPacket packet;
+        packet.sensor_id = _id;
+        packet.Acceleration_ms2 = new_Acceleration;
+        packet.timestamp = timestamp;
+
+        Message msg(&packet, sizeof(packet));
+        _communicator->send(&msg);
+
+        // Dorme pelo intervalo definido pelo sampling_rate
+        long sleep_duration_ms = static_cast<long>(500.0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
+    }
+}
+
+void AccelerationSensor::handleMessage(const Message& msg) {
+    // Sensores geralmente não processam mensagens recebidas
+}
+
+float AccelerationSensor::read() {
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_real_distribution<> distrib(0, 10.0);
+    last_reading = distrib(gen);
+    return last_reading;
+}
+
+bool AccelerationSensor::calibrate() {
+    std::cout << "[" << _id << "] Sensor de Velocidade calibrado." << std::endl;
+    return true;
+}
+
+
+------------------------------
+
+./project/src/components/sensors/acceleration_sensor/AccelerationSensor.hpp:
+
+#pragma once
+#include "components/sensor.hpp"
+#include "api/rt_csvp.hpp"
+#include <thread>
+
+
+class AccelerationSensor : public Sensor<RT_CSVP> {
+public:
+    AccelerationSensor(int id, Communicator<RT_CSVP>* comm);
+    ~AccelerationSensor();
+
+    void initialize() override;
+    void process() override;
+    void shutdown() override;
+    void handleMessage(const Message& msg) override;
+
+    float read() override;
+    bool calibrate() override;
+
+private:
+    std::thread _process_thread;
+    bool _running;
+};
+
+
+------------------------------
+
+./project/src/components/sensors/speed_sensor/main.cpp:
+
+#include "SpeedSensor.hpp"
+#include "api/nic.hpp"
+#include "api/shared_memory_engine.hpp"
+#include "api/rt_csvp.hpp"
+#include "helpers/packets.hpp"
+
+#include <future>
+
+int main() {
+    try {
+        SharedMemoryEngine engine;
+        engine.SetType(SPEED_INFO);
+        NIC nic(&engine);
+        RT_CSVP channel(&nic);
+
+        const RT_CSVP::Port SENSOR_PORT = 2001;
+        RT_CSVP::Address sensor_address(NIC::Address(), SENSOR_PORT);
+        Communicator<RT_CSVP> comm(&channel, sensor_address);
+
+        SpeedSensor speed_sensor(101, &comm);
+
+        speed_sensor.start();
+
+        // Mantém o processo principal vivo
+        std::promise<void>().get_future().wait();
+
+    } catch (const std::exception& e) {
+        std::cerr << "Erro no processo SpeedSensor: " << e.what() << std::endl;
+    }
+    return 0;
+}
+
+
+------------------------------
+
+./project/src/components/sensors/speed_sensor/SpeedSensor.hpp:
+
+#pragma once
+#include "components/sensor.hpp"
+#include "api/rt_csvp.hpp"
+#include <thread>
+
+class SpeedSensor : public Sensor<RT_CSVP> {
+public:
+    SpeedSensor(int id, Communicator<RT_CSVP>* comm);
+    ~SpeedSensor();
+
+    void initialize() override;
+    void process() override;
+    void shutdown() override;
+    void handleMessage(const Message& msg) override;
+
+    float read() override;
+    bool calibrate() override;
+
+private:
+    std::thread _process_thread;
+    bool _running;
+};
+
+
+------------------------------
+
+./project/src/components/sensors/speed_sensor/SpeedSensor.cpp:
+
+#include "SpeedSensor.hpp"
+#include "helpers/packets.hpp"
+#include <iostream>
+#include <random>
+#include <chrono>
+
+SpeedSensor::SpeedSensor(int id, Communicator<RT_CSVP>* comm)
+    : Sensor<RT_CSVP>(id, comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
+
+SpeedSensor::~SpeedSensor() {
+    if (_running) shutdown();
+}
+
+void SpeedSensor::initialize() {
+    _running = true;
+    calibrate();
+    _process_thread = std::thread(&SpeedSensor::process, this);
+}
+
+void SpeedSensor::shutdown() {
+    _running = false;
+    if (_process_thread.joinable()) _process_thread.join();
+}
+
+void SpeedSensor::process() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    while (_running) {
+        float new_speed = read();
+        long long timestamp = now_us();
+        std::cout << "[" << _id << "] SpeedSensor leu: " << new_speed << " km/h."
+        << " Timestamp: " << timestamp << std::endl;
+
+        SpeedDataPacket packet;
+        packet.sensor_id = _id;
+        packet.speed_kmh = new_speed;
+        packet.timestamp = timestamp;
+
+        Message msg(&packet, sizeof(packet));
+        _communicator->send(&msg);
+
+        // Dorme pelo intervalo definido pelo sampling_rate
+        long sleep_duration_ms = static_cast<long>(500.0f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
+    }
+}
+
+void SpeedSensor::handleMessage(const Message& msg) {
+    // Sensores geralmente não processam mensagens recebidas
+}
+
+float SpeedSensor::read() {
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_real_distribution<> distrib(50.0, 100.0);
+    last_reading = distrib(gen);
+    return last_reading;
+}
+
+bool SpeedSensor::calibrate() {
+    std::cout << "[" << _id << "] Sensor de Velocidade calibrado." << std::endl;
+    return true;
+}
+
+
+------------------------------
+
+./project/src/components/actuators/brake/main.cpp:
+
+#include "Brake.hpp"
+#include "api/nic.hpp"
+#include "api/shared_memory_engine.hpp"
+#include "api/rt_csvp.hpp"
+
+#include "helpers/packets.hpp"
+
+#include <future>
+
+int main() {
+    try {
+        SharedMemoryEngine engine;
+        engine.subscribe(SPEED_INFO);
+
+        NIC nic(&engine);
+        RT_CSVP channel(&nic);
+
+        const RT_CSVP::Port ACTUATOR_PORT = 3002;
+        RT_CSVP::Address actuator_address(NIC::Address(), ACTUATOR_PORT);
+        Communicator<RT_CSVP> comm(&channel, actuator_address);
+
+        Brake Brake(201, &comm);
+        Brake.start();
+
+        std::promise<void>().get_future().wait();
+
+    } catch (const std::exception& e) {
+        std::cerr << "Erro no processo Brake: " << e.what() << std::endl;
+    }
+    return 0;
+}
+
+
+------------------------------
+
+./project/src/components/actuators/brake/Brake.cpp:
+
+#include "Brake.hpp"
+#include "helpers/packets.hpp"
+
+#include <iostream>
+#include <chrono>
+
+Brake::Brake(int id, Communicator<RT_CSVP>* comm)
+    : Actuator<RT_CSVP>(id, comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
+
+Brake::~Brake() {
+    if (_running) shutdown();
+}
+
+void Brake::initialize() {
+    _running = true;
+    _process_thread = std::thread(&Brake::process, this);
+    _receiver_thread = std::thread(&Brake::handleMessage, this, Message()); // Inicia a thread de recebimento
+}
+
+void Brake::shutdown() {
+    _running = false;
+    if (_process_thread.joinable()) _process_thread.join();
+    if (_receiver_thread.joinable()) _receiver_thread.join();
+}
+
+void Brake::process() {
+    while (_running) {
+        // Simula o atuador ajustando seu estado para o alvo
+        if (current_state > target_state) current_state -= 0.5f;
+
+        std::cout << "[" << _id << "] Brake: Estado Atual=" << current_state
+                  << "%, Alvo=" << target_state << "%" << std::endl;
+        std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
+    }
+}
+
+void Brake::handleMessage(const Message& msg_placeholder) {
+    while(_running) {
+        Message received_msg;
+        received_msg.resize(sizeof(BrakeCommandPacket));
+
+        // If no message was returned, skip to next iteration.
+        if (!this->_communicator->receive(&received_msg)){
+            continue;
+        };
+
+        long long timestamp = now_us();
+
+        auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());
+        std::cout << "[" << _id << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%"
+        " Timestamp: " << timestamp << std::endl;
+
+        setTarget(packet->target_percentage);
+    }
+}
+
+
+------------------------------
+
+./project/src/components/actuators/brake/Brake.hpp:
+
+#pragma once
+#include "components/actuator.hpp"
+#include "api/rt_csvp.hpp"
+#include <thread>
+
+
+class Brake : public Actuator<RT_CSVP> {
+public:
+    Brake(int id, Communicator<RT_CSVP>* comm);
+    ~Brake();
+
+    void initialize() override;
+    void process() override;
+    void shutdown() override;
+    void handleMessage(const Message& msg) override;
+
+private:
+    std::thread _receiver_thread;
+    std::thread _process_thread;
+    bool _running;
+};
+
+
+------------------------------
+
+./project/src/components/actuators/accelerator/main.cpp:
+
+#include "Accelerator.hpp"
+#include "api/nic.hpp"
+#include "api/shared_memory_engine.hpp"
+#include "api/rt_csvp.hpp"
+
+#include "helpers/packets.hpp"
+
+#include <future>
+
+int main() {
+    try {
+
+        SharedMemoryEngine engine;
+        engine.subscribe(ACCELERATION_INFO);
+
+        NIC nic(&engine);
+        RT_CSVP channel(&nic);
+
+        const RT_CSVP::Port ACTUATOR_LOGICAL_PORT = 3001;
+        RT_CSVP::Address actuator_address(NIC::Address(), ACTUATOR_LOGICAL_PORT);
+        Communicator<RT_CSVP> comm(&channel, actuator_address);
+
+        Accelerator accelerator(201, &comm);
+        accelerator.start();
+
+        std::promise<void>().get_future().wait();
+
+    } catch (const std::exception& e) {
+        std::cerr << "Erro no processo Accelerator: " << e.what() << std::endl;
+    }
+    return 0;
+}
+
+
+------------------------------
+
+./project/src/components/actuators/accelerator/Accelerator.hpp:
+
+#pragma once
+#include "components/actuator.hpp"
+#include "api/rt_csvp.hpp"
+#include <thread>
+
+class Accelerator : public Actuator<RT_CSVP> {
+public:
+    Accelerator(int id, Communicator<RT_CSVP>* comm);
+    ~Accelerator();
+
+    void initialize() override;
+    void process() override;
+    void shutdown() override;
+    void handleMessage(const Message& msg) override;
+
+private:
+    std::thread _receiver_thread;
+    std::thread _process_thread;
+    bool _running;
+};
+
+
+------------------------------
+
+./project/src/components/actuators/accelerator/Accelerator.cpp:
+
+#include "Accelerator.hpp"
+#include "helpers/packets.hpp"
+
+#include <iostream>
+#include <chrono>
+
+Accelerator::Accelerator(int id, Communicator<RT_CSVP>* comm)
+    : Actuator<RT_CSVP>(id, comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
+
+Accelerator::~Accelerator() {
+    if (_running) shutdown();
+}
+
+void Accelerator::initialize() {
+    _running = true;
+    _process_thread = std::thread(&Accelerator::process, this);
+    _receiver_thread = std::thread(&Accelerator::handleMessage, this, Message()); // Inicia a thread de recebimento
+}
+
+void Accelerator::shutdown() {
+    _running = false;
+    if (_process_thread.joinable()) _process_thread.join();
+    if (_receiver_thread.joinable()) _receiver_thread.join();
+}
+
+void Accelerator::process() {
+    while (_running) {
+        // Simula o atuador ajustando seu estado para o alvo
+        if (current_state < target_state) current_state += 0.5f;
+        if (current_state > target_state) current_state -= 0.5f;
+
+        std::cout << "[" << _id << "] Acelerador: Estado Atual=" << current_state
+                  << "%, Alvo=" << target_state << "%" << std::endl;
+        std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
+    }
+}
+
+void Accelerator::handleMessage(const Message& msg) {
+    while(_running) {
+
+        Message my_msg;
+        my_msg.resize(1500);
+        // If no message was returned, skip to next iteration.
+        if (!this->_communicator->receive(&my_msg)){
+            continue;
+        };
+
+        long long timestamp = now_us();
+
+        auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
+        std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"
+        << " Timestamp: " << timestamp << std::endl;
+
+        this->target_state = packet->target_percentage;
+    }
+}
+
+
+------------------------------
+
+./project/src/components/gateways/gateway/main.cpp:
+
+#include "api/raw_socket_engine.hpp"
+#include "api/nic.hpp"
+#include "api/rt_csvp.hpp"
+#include "api/communicator.hpp"
+#include "gateway.hpp"
+
+#include <iostream>
+
+int main() {
+
+    try {
+        // 1. Inicializa as camadas singleton da pilha de rede
+        RawSocketEngine engine;
+        NIC nic(&engine);
+        RT_CSVP channel(&nic);
+
+        // 2. Define o endereço e cria o Communicator para este componente
+        const RT_CSVP::Port ECU_PORT = 1001;
+        RT_CSVP::Address my_address(NIC::Address(), ECU_PORT);
+        Communicator<RT_CSVP> comm(&channel, my_address);
+
+        Gateway gateway(0, &comm);
+        std::cout << "[Main] Processo do gateway inicializado com sucesso." << std::endl;
+        gateway.start();
+
+    } catch (const std::exception& e) {
+        std::cerr << "[Main] Um erro crítico ocorreu: " << e.what() << std::endl;
+        return 1;
+    }
+
+    return 0;
+}
+
+
+------------------------------
+
+./project/src/components/gateways/gateway/gateway.hpp:
+
+#pragma once
+
+#include "components/component.hpp"
+#include <bitset>
+#include <map>
+#include <list>
+#include <thread>
+
+#include "helpers/shm_layout.hpp"
+
+
+class Gateway : public Component<RT_CSVP> {
+
+public:
+
+    Gateway(int gateway_id, Communicator<RT_CSVP>* comm);
+    ~Gateway() override;
+
+    void initialize() override;
+    void process() override;
+    void shutdown() override;
+    void handleMessage(const Message& msg) override;
+
+    /**
+     * @brief Checks the mailbox for new messages or requests.
+     *
+     * @return 0 if success, -1 if error.
+     */
+    int checkMailbox();
+
+    /**
+     * @brief Handles an incoming message request from a component.
+     *
+     * @param req The GatewayRequest object containing the request details.
+     * @return 0 if success, -1 if error.
+     */
+    int handleMessageRequest(const GatewayRequest req);
+
+    /**
+     * @brief Main loop for the gateway, handling communication and events.
+     *
+     * @return 0 if success, -1 if error.
+     */
+    int gatewayLoop();
+
+    void RTTSender();
+
+    void RTTReceiver();
+
+
+protected:
+    SharedMemoryLayout* shm_layout;
+    std::thread rtt_sender_thread;
+    std::thread rtt_receiver_thread;
+
+    bool isGateway;
+    /**
+    * @brief Tracks which component ports are currently in use in the system.
+    */
+    std::bitset<MAX_COMPONENTS> bitmap;
+
+    /**
+     * @brief Maps data types to lists of component ports that are interested in those data types.
+     * Accepts negative values.
+     */
+    std::map<DataType, std::list<Port>> consumers;
+
+    /**
+     * @brief Maps component ports to lists of data types they are interested in.
+     * Accepts negative values.
+     */
+    std::map<Port, std::list<DataType>> subscriptions;
+
+};
+
+
+------------------------------
+
+./project/src/components/gateways/gateway/gateway.cpp:
+
+#include "api/rt_csvp.hpp"
+#include "gateway.hpp"
+#include "helpers/shm_layout.hpp"
+#include "helpers/packets.hpp"
+
+#include <semaphore.h>
+#include <chrono>
+#include <random>
+
+
+#include <stdexcept>
+#include <sys/shm.h>
+#include <fstream>
+Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSVP>(gateway_id, "GATEWAY", comm) {
+
+    std::ofstream("shmfile").close();
+
+    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
+    int shmid = shmget(key, sizeof(SharedMemoryLayout), IPC_CREAT | 0666);
+    void* shm_ptr = shmat(shmid, nullptr, 0);
+    shm_layout = static_cast<SharedMemoryLayout*>(shm_ptr);
+
+    if (!this->shm_layout) {
+        throw std::runtime_error("Gateway: Shared memory layout is null.");
+    }
+
+    new (this->shm_layout) SharedMemoryLayout();
+    this->shm_layout->SetupMemory();
+    this->isGateway = true;
+}
+
+Gateway::~Gateway() {
+}
+
+int Gateway::checkMailbox() {
+    GatewayRequest req = this->shm_layout->gateway_mailbox.getRequest();
+    switch (req.message_type) {
+
+        case MESSAGE_TYPE_SEND: {
+            return this->handleMessageRequest(req);
+        }
+
+        default: {
+            return -1;
+        }
+    }
+}
+
+int Gateway::handleMessageRequest(GatewayRequest req) {
+
+    DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
+
+    if (false){
+        Message msg(&buffer.payload, sizeof(buffer.payload));
+        _communicator->send(&msg);
+    }
+    return 0;
+}
+
+
+
+void Gateway::initialize() {
+
+    rtt_sender_thread = std::thread(&Gateway::RTTSender, this);
+    rtt_receiver_thread = std::thread(&Gateway::RTTReceiver, this);
+
+    while (true){
+        sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
+        checkMailbox();
+    }
+}
+
+void Gateway::RTTSender(){
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<> value_dist(1, 10000);
+    std::uniform_int_distribution<> sleep_dist(2000, 3000);
+
+    while (true) {
+        AppPacket packet_to_send;
+
+        auto addr = this->_communicator->getAddress().paddr();
+
+        for (int i = 0; i < 6; ++i) {
+            packet_to_send.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
+        }
+
+        packet_to_send.new_flag = 1;
+        packet_to_send.value = value_dist(gen);
+
+        Message message_to_send(&packet_to_send, sizeof(packet_to_send));
+
+        this->_communicator->send(&message_to_send);
+        auto now = now_us();
+        std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value
+        << " Timestamp: " << now << std::endl;
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
+    }
+}
+
+
+void Gateway::RTTReceiver(){
+    while (true) {
+        Message incoming_message;
+        incoming_message.resize(sizeof(AppPacket));
+
+        // A chamada receive() do communicator é bloqueante
+        bool success = this->_communicator->receive(&incoming_message);
+
+        AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
+        auto now = now_us();
+
+        std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag
+        << " Timestamp: " << now << std::endl;
+
+        if (packet->new_flag == 1) {
+            AppPacket reply_packet;
+
+            auto addr = this->_communicator->getAddress().paddr();
+
+            for (int i = 0; i < 6; ++i) {
+                reply_packet.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
+            }
+            reply_packet.new_flag = 0; // Marca como resposta
+            reply_packet.value = packet->value;
+
+            Message reply_message(&reply_packet, sizeof(reply_packet));
+
+            this->_communicator->send(&reply_message); // Usa o broadcast para responder
+        }
+    }
+}
+
+
+void Gateway::process(){
+
+}
+void Gateway::shutdown(){
+
+}
+void Gateway::handleMessage(const Message& msg){
+
+}
+
+
+------------------------------
+
+./project/src/api/nic.cpp:
+
+#include "api/nic.hpp"
+#include <iostream>
+
+// --- Construtor e Destrutor ---
+
+NIC::NIC(Engine* engine)
+    // A lista de inicialização de membros
+    // Inicializa os membros da classe antes do corpo do construtor ser executado.
+    :
+      _receive_thread(),
+      _running(true),
+      _engine(engine)
+{
+
+    if (!engine) {
+        throw std::invalid_argument("Engine cannot be null");
+    }
+
+    // Inicia a thread interna de recebimento que rodará em background.
+    _receive_thread = std::thread(&NIC::receive_thread_loop, this);
+}
+
+NIC::~NIC() {
+    _running = false; // Sinaliza para a thread terminar
+    if (_receive_thread.joinable()) {
+        // Em um cenário real, seria necessário um mecanismo para desbloquear a chamada
+        // do receive() da engine (ex: fechar o socket) para garantir que a thread termine.
+        _receive_thread.join();
+    }
+}
+
+void NIC::receive_thread_loop() {
+    std::cout << "NIC: Thread de recebimento iniciada." << std::endl;
+    while (_running) {
+        // 1. Pega um buffer para o recebimento (buffer pode ser de qualquer tipo)
+        Buffer buf = _engine->alloc(Address(), 0, 1500);
+        // Caso não tenha buffer vazio, ela espera e tenta de novo
+        if (!buf) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10)); // Pool vazio, aguarda um pouco
+            continue;
+        }
+
+        // 2. Bloqueia e espera por um pacote da engine.
+        int bytes_read = _engine->receive(buf);
+
+        if (bytes_read > 0) {
+            // 4. Inspeciona o frame para descobrir o número do protocolo
+            //protocol_number proto = buf->get_ether_type();
+            Protocol_Number proto = Ethernet::RT_CSVP;
+
+            // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
+            // Isso chama o método update() da camada de Protocolo.
+            bool delivered = Observed::notify(proto, buf);
+
+            // Se nenhum observer estava escutando, nós devemos liberar o buffer.
+            if (!delivered) {
+                _engine->free(buf);
+            }
+        } else {
+            // Se o receive falhou ou deu timeout, apenas devolve o buffer para o pool.
+            _engine->free(buf);
+        }
+    }
+    std::cout << "NIC: Thread de recebimento finalizada." << std::endl;
+}
+
+// --- Métodos de Envio ---
+
+// METODO NAO IMPLEMENTADO
+int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
+    /*
+    // Pega um buffer vazio, já informando o destino e o protocolo
+    Buffer buf = this->alloc(dest, prot, size);
+        if (!buf) {
+        std::cerr << "NIC Error: Falha ao alocar buffer para envio." << std::endl;
+        return -1;
+    }
+    memcpy(buf->get_payload_ptr(), data, size);
+    buf->set_payload_size(size);
+
+    return this->send(buf);
+    */  return -1; // Placeholder
+    }
+
+
+// Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
+int NIC::send(Buffer buf) {
+    if (!buf) return -1;
+
+    // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
+    int bytes_sent = _engine->send(buf);
+    return bytes_sent;
+}
+
+
+// --- Métodos de Gerenciamento de Buffer ---
+
+NIC::Buffer NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
+   return _engine->alloc(dst, prot, payload_size);
+}
+
+// Recebe um buffer livre e adicione de volta a fila
+void NIC::free(Buffer buf) {
+    _engine->free(buf);
+}
+
+
+------------------------------
+
+./project/src/api/ethernet.cpp:
+
+#include "helpers/ethernet.hpp" // Inclua o header correspondente
+
+// A DEFINIÇÃO e INICIALIZAÇÃO da constante estática
+const Ethernet::Address Ethernet::BROADCAST = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
+
+
+------------------------------
+
+./project/src/api/shared_memory_engine.cpp:
+
+// Salve como: project/src/api/shared_memory_engine.cpp
+
+#include "api/shared_memory_engine.hpp"
+#include "helpers/shm_buffer.hpp"
+#include <stdexcept>
+#include <sys/shm.h>
+#include <iostream>
+
+
+// O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
+SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
+    // 1. Obtém a chave e liga-se à memória partilhada.
+    // O Component já fez shmget/shmat, então só precisamos de obter o ponteiro.
+    // Esta parte é um pouco redundante se o Component já o faz,
+    // mas vamos mantê-la para que a Engine seja autónoma.
+    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
+    if (key == -1) {
+    }
+    int shmid;
+    while (true) {
+        shmid = shmget(key, 0, 0); // Attempt to get the ID of an existing segment.
+        if (shmid != -1) {
+            // Success! The gateway has created the memory.
+            break;
+        }
+    }
+
+    void* temp_ptr = shmat(shmid, nullptr, 0);
+    if (temp_ptr == (void*)-1) {
+    }
+    _shm_layout = static_cast<SharedMemoryLayout*>(temp_ptr);
+
+    // 2. Regista-se no Gateway usando a função do shm_layout para obter um port.
+    _my_port = _shm_layout->sendRegistration();
+}
+
+SharedMemoryEngine::~SharedMemoryEngine() {
+    if (_shm_layout) {
+        // Enviar uma mensagem de cancelamento de registo seria uma boa prática.
+        _shm_layout->sendUnregistration(_my_port);
+        shmdt(_shm_layout);
+    }
+}
+Port SharedMemoryEngine::getPort() const {
+    return _my_port;
+}
+
+Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
+    // Esta função aloca um buffer do pool partilhado.
+    // 'dst' e 'prot' são ignorados, pois o roteamento é feito pelo Gateway.
+
+    // 1. Usa a função getBuffer() do shm_layout para obter um índice de buffer livre.
+    BufferPos buffer_index = _shm_layout->getBuffer();
+
+    // 2. Obtém um ponteiro para o DataBuffer real.
+    DataBuffer* data_buffer_ptr = &_shm_layout->buffer_pool[buffer_index];
+
+    // Preenche a porta de origem no buffer, para que o Gateway saiba quem enviou.
+    data_buffer_ptr->port = _my_port;
+    data_buffer_ptr->data_type = _type;
+    auto wrapper = new ShmBufferWrapper(data_buffer_ptr);
+    wrapper->set_payload_size(payload_size);
+
+    // 3. Cria e retorna o wrapper que implementa a interface AbstractBuffer.
+    return wrapper;
+}
+
+void SharedMemoryEngine::free(Buffer buf) {
+    if (!buf) return;
+    ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
+    DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
+
+    if (data_buffer_ptr) { // Só faz algo se o buffer apontar para memória partilhada
+        // Calcula o índice do buffer.
+        BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
+        // Chama a função do layout que decrementa o ref_count e liberta se necessário.
+        _shm_layout->releaseBuffer(buffer_index);
+    }
+
+    // Apaga o objeto C++ do wrapper.
+    delete concrete_buf;
+}
+
+int SharedMemoryEngine::send(Buffer buf) {
+    if (!buf) return -1;
+
+    // 1. Converte a interface de volta para o tipo concreto para aceder ao DataBuffer.
+    ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
+    DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
+
+    // 2. Calcula o índice do buffer a partir do seu ponteiro.
+    BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
+
+    // 3. Usa a função sendMessage() do shm_layout para notificar o Gateway.
+    _shm_layout->sendMessage(buffer_index, data_buffer_ptr->data_type);
+
+    // Retorna o tamanho do payload, mantendo a interface consistente.
+    return buf->get_payload_size();
+}
+int SharedMemoryEngine::receive(Buffer buf) {
+    if (!buf) {
+        return -1;
+    }
+
+    // 1. Converte o "envelope" que a NIC nos deu para o nosso tipo concreto.
+    ShmBufferWrapper* envelope_buf = static_cast<ShmBufferWrapper*>(buf);
+
+    // 2. Espera na nossa mailbox privada por uma notificação do Gateway.
+    // A função getMessage() já implementa a lógica de semáforos correta.
+    ConsumerMailbox& my_mailbox = _shm_layout->mailboxes[_my_port];
+    BufferPos received_buffer_index = my_mailbox.getMessage();
+
+    // 3. Obtém o ponteiro para o DataBuffer real que o Gateway nos encaminhou.
+    DataBuffer* received_data_ptr = &_shm_layout->buffer_pool[received_buffer_index];
+
+    // 4. "Preenche" o envelope, fazendo-o apontar para os dados reais.
+    // Isto é o coração do "no-copy" dentro da pilha de protocolos.
+    envelope_buf->init(received_data_ptr);
+
+    // Para consistência, precisamos de saber o tamanho do payload.
+    // Vamos assumir que este tamanho está guardado no DataBuffer.
+    // Se não estiver, teríamos de o adicionar à struct DataBuffer.
+    // Por agora, vamos assumir que o payload ocupa o espaço todo.
+    unsigned int message_size = Traits<RT_CSVP>::MTU; // Provisório
+    envelope_buf->set_payload_size(message_size);
+
+    // 5. Retorna o tamanho da mensagem útil para a NIC.
+    return message_size;
+}
+
+void SharedMemoryEngine::subscribe(DataType dataType){
+    this->_shm_layout->sendSubscribe(_my_port, dataType);
+}
+
+void SharedMemoryEngine::unsubscribe(DataType dataType){
+    this->_shm_layout->sendUnsubscribe(_my_port, dataType);
+}
+
+
+------------------------------
+
+./project/src/api/communicator.cpp:
+
+#include "api/communicator.hpp"
+
+
+------------------------------
+
+./project/src/api/protocol.cpp:
+
+#include "api/protocol.hpp"
+
+
+------------------------------
+
+./project/src/api/shm_buffer.cpp:
+
+#include <stdexcept>
+
+#include "helpers/shm_buffer.hpp"
+
+
+// --- Construtor e Inicializador ---
+
+ShmBufferWrapper::ShmBufferWrapper(DataBuffer* ptr)
+    : _shm_buffer_ptr(ptr), _current_payload_size(0) {
+    if (!_shm_buffer_ptr) {
+        // Lançar uma exceção ou lidar com o erro é mais seguro do que permitir um ponteiro nulo.
+        throw std::invalid_argument("ShmBufferWrapper: O ponteiro do DataBuffer não pode ser nulo.");
+    }
+}
+
+void ShmBufferWrapper::init(DataBuffer* ptr) {
+    _shm_buffer_ptr = ptr;
+    // Assume-se que o tamanho do payload será definido posteriormente pela engine.
+    _current_payload_size = 0;
+}
+
+
+// --- Implementação da Interface Abstrata ---
+
+Ethernet::Address ShmBufferWrapper::get_destination_mac() const {
+    // A memória partilhada não usa endereços MAC. Devolve um endereço vazio.
+    return Ethernet::Address();
+}
+
+void ShmBufferWrapper::set_destination_mac(const Ethernet::Address& addr) {
+    // Não faz nada, pois não é aplicável à memória partilhada.
+    (void)addr; // Evita o aviso de "unused parameter".
+}
+
+Ethernet::Address ShmBufferWrapper::get_source_mac() const {
+    // Devolve um endereço vazio.
+    return Ethernet::Address();
+}
+
+void ShmBufferWrapper::set_source_mac(const Ethernet::Address& addr) {
+    // Não faz nada.
+    (void)addr;
+}
+
+Ethernet::Protocol ShmBufferWrapper::get_ether_type() const {
+    // A memória partilhada não tem um EtherType. Devolve 0 ou um valor de protocolo interno.
+    return 0;
+}
+
+void ShmBufferWrapper::set_ether_type(Ethernet::Protocol type) {
+    // Não faz nada.
+    (void)type;
+}
+
+void* ShmBufferWrapper::get_payload_ptr() {
+    // O payload é o campo 'payload' dentro do DataBuffer.
+    return _shm_buffer_ptr ? _shm_buffer_ptr->payload : nullptr;
+}
+
+unsigned int ShmBufferWrapper::get_payload_size() const {
+    return _current_payload_size;
+}
+
+void ShmBufferWrapper::set_payload_size(unsigned int size) {
+    _current_payload_size = size;
+}
+
+// --- Método Privado para a Engine ---
+
+DataBuffer* ShmBufferWrapper::get_underlying_buffer() {
+    return _shm_buffer_ptr;
+}
 
 
 ------------------------------
@@ -1981,16 +3127,6 @@ int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
 void RT_CSVP::free(Buffer buf) {
     _nic->free(buf);
 }
-
-
-------------------------------
-
-./project/src/api/ethernet.cpp:
-
-#include "helpers/ethernet.hpp" // Inclua o header correspondente
-
-// A DEFINIÇÃO e INICIALIZAÇÃO da constante estática
-const Ethernet::Address Ethernet::BROADCAST = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
 
 
 ------------------------------
@@ -2195,1142 +3331,6 @@ Engine::Address RawSocketEngine::get_self_mac_address() {
 
     fclose(f);
     return self_address;
-}
-
-
-------------------------------
-
-./project/src/api/protocol.cpp:
-
-#include "api/protocol.hpp"
-
-
-------------------------------
-
-./project/src/api/shm_buffer.cpp:
-
-#include <stdexcept>
-
-#include "helpers/shm_buffer.hpp"
-
-
-// --- Construtor e Inicializador ---
-
-ShmBufferWrapper::ShmBufferWrapper(DataBuffer* ptr)
-    : _shm_buffer_ptr(ptr), _current_payload_size(0) {
-    if (!_shm_buffer_ptr) {
-        // Lançar uma exceção ou lidar com o erro é mais seguro do que permitir um ponteiro nulo.
-        throw std::invalid_argument("ShmBufferWrapper: O ponteiro do DataBuffer não pode ser nulo.");
-    }
-}
-
-void ShmBufferWrapper::init(DataBuffer* ptr) {
-    _shm_buffer_ptr = ptr;
-    // Assume-se que o tamanho do payload será definido posteriormente pela engine.
-    _current_payload_size = 0;
-}
-
-
-// --- Implementação da Interface Abstrata ---
-
-Ethernet::Address ShmBufferWrapper::get_destination_mac() const {
-    // A memória partilhada não usa endereços MAC. Devolve um endereço vazio.
-    return Ethernet::Address();
-}
-
-void ShmBufferWrapper::set_destination_mac(const Ethernet::Address& addr) {
-    // Não faz nada, pois não é aplicável à memória partilhada.
-    (void)addr; // Evita o aviso de "unused parameter".
-}
-
-Ethernet::Address ShmBufferWrapper::get_source_mac() const {
-    // Devolve um endereço vazio.
-    return Ethernet::Address();
-}
-
-void ShmBufferWrapper::set_source_mac(const Ethernet::Address& addr) {
-    // Não faz nada.
-    (void)addr;
-}
-
-Ethernet::Protocol ShmBufferWrapper::get_ether_type() const {
-    // A memória partilhada não tem um EtherType. Devolve 0 ou um valor de protocolo interno.
-    return 0;
-}
-
-void ShmBufferWrapper::set_ether_type(Ethernet::Protocol type) {
-    // Não faz nada.
-    (void)type;
-}
-
-void* ShmBufferWrapper::get_payload_ptr() {
-    // O payload é o campo 'payload' dentro do DataBuffer.
-    return _shm_buffer_ptr ? _shm_buffer_ptr->payload : nullptr;
-}
-
-unsigned int ShmBufferWrapper::get_payload_size() const {
-    return _current_payload_size;
-}
-
-void ShmBufferWrapper::set_payload_size(unsigned int size) {
-    _current_payload_size = size;
-}
-
-// --- Método Privado para a Engine ---
-
-DataBuffer* ShmBufferWrapper::get_underlying_buffer() {
-    return _shm_buffer_ptr;
-}
-
-
-------------------------------
-
-./project/src/api/nic.cpp:
-
-#include "api/nic.hpp"
-#include <iostream>
-
-// --- Construtor e Destrutor ---
-
-NIC::NIC(Engine* engine)
-    // A lista de inicialização de membros
-    // Inicializa os membros da classe antes do corpo do construtor ser executado.
-    :
-      _receive_thread(),
-      _running(true),
-      _engine(engine)
-{
-
-    if (!engine) {
-        throw std::invalid_argument("Engine cannot be null");
-    }
-
-    // Inicia a thread interna de recebimento que rodará em background.
-    _receive_thread = std::thread(&NIC::receive_thread_loop, this);
-}
-
-NIC::~NIC() {
-    _running = false; // Sinaliza para a thread terminar
-    if (_receive_thread.joinable()) {
-        // Em um cenário real, seria necessário um mecanismo para desbloquear a chamada
-        // do receive() da engine (ex: fechar o socket) para garantir que a thread termine.
-        _receive_thread.join();
-    }
-}
-
-void NIC::receive_thread_loop() {
-    std::cout << "NIC: Thread de recebimento iniciada." << std::endl;
-    while (_running) {
-        // 1. Pega um buffer para o recebimento (buffer pode ser de qualquer tipo)
-        Buffer buf = _engine->alloc(Address(), 0, 1500);
-        // Caso não tenha buffer vazio, ela espera e tenta de novo
-        if (!buf) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10)); // Pool vazio, aguarda um pouco
-            continue;
-        }
-
-        // 2. Bloqueia e espera por um pacote da engine.
-        int bytes_read = _engine->receive(buf);
-
-        if (bytes_read > 0) {
-            // 4. Inspeciona o frame para descobrir o número do protocolo
-            //protocol_number proto = buf->get_ether_type();
-            Protocol_Number proto = Ethernet::RT_CSVP;
-
-            // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
-            // Isso chama o método update() da camada de Protocolo.
-            bool delivered = Observed::notify(proto, buf);
-
-            // Se nenhum observer estava escutando, nós devemos liberar o buffer.
-            if (!delivered) {
-                _engine->free(buf);
-            }
-        } else {
-            // Se o receive falhou ou deu timeout, apenas devolve o buffer para o pool.
-            _engine->free(buf);
-        }
-    }
-    std::cout << "NIC: Thread de recebimento finalizada." << std::endl;
-}
-
-// --- Métodos de Envio ---
-
-// METODO NAO IMPLEMENTADO
-int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
-    /*
-    // Pega um buffer vazio, já informando o destino e o protocolo
-    Buffer buf = this->alloc(dest, prot, size);
-        if (!buf) {
-        std::cerr << "NIC Error: Falha ao alocar buffer para envio." << std::endl;
-        return -1;
-    }
-    memcpy(buf->get_payload_ptr(), data, size);
-    buf->set_payload_size(size);
-
-    return this->send(buf);
-    */  return -1; // Placeholder
-    }
-
-
-// Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
-int NIC::send(Buffer buf) {
-    if (!buf) return -1;
-
-    // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
-    int bytes_sent = _engine->send(buf);
-    return bytes_sent;
-}
-
-
-// --- Métodos de Gerenciamento de Buffer ---
-
-NIC::Buffer NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
-   return _engine->alloc(dst, prot, payload_size);
-}
-
-// Recebe um buffer livre e adicione de volta a fila
-void NIC::free(Buffer buf) {
-    _engine->free(buf);
-}
-
-
-------------------------------
-
-./project/src/api/communicator.cpp:
-
-#include "api/communicator.hpp"
-
-
-------------------------------
-
-./project/src/api/shared_memory_engine.cpp:
-
-// Salve como: project/src/api/shared_memory_engine.cpp
-
-#include "api/shared_memory_engine.hpp"
-#include "helpers/shm_buffer.hpp"
-#include <stdexcept>
-#include <sys/shm.h>
-#include <iostream>
-
-
-// O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
-SharedMemoryEngine::SharedMemoryEngine() : _shm_layout(nullptr), _my_port(0) {
-    // 1. Obtém a chave e liga-se à memória partilhada.
-    // O Component já fez shmget/shmat, então só precisamos de obter o ponteiro.
-    // Esta parte é um pouco redundante se o Component já o faz,
-    // mas vamos mantê-la para que a Engine seja autónoma.
-    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
-    if (key == -1) {
-    }
-    int shmid;
-    while (true) {
-        shmid = shmget(key, 0, 0); // Attempt to get the ID of an existing segment.
-        if (shmid != -1) {
-            // Success! The gateway has created the memory.
-            break;
-        }
-    }
-
-    void* temp_ptr = shmat(shmid, nullptr, 0);
-    if (temp_ptr == (void*)-1) {
-    }
-    _shm_layout = static_cast<SharedMemoryLayout*>(temp_ptr);
-
-    // 2. Regista-se no Gateway usando a função do shm_layout para obter um port.
-    _my_port = _shm_layout->sendRegistration();
-}
-
-SharedMemoryEngine::~SharedMemoryEngine() {
-    if (_shm_layout) {
-        // Enviar uma mensagem de cancelamento de registo seria uma boa prática.
-        _shm_layout->sendUnregistration(_my_port);
-        shmdt(_shm_layout);
-    }
-}
-Port SharedMemoryEngine::getPort() const {
-    return _my_port;
-}
-
-Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
-    // Esta função aloca um buffer do pool partilhado.
-    // 'dst' e 'prot' são ignorados, pois o roteamento é feito pelo Gateway.
-
-    // 1. Usa a função getBuffer() do shm_layout para obter um índice de buffer livre.
-    BufferPos buffer_index = _shm_layout->getBuffer();
-
-    // 2. Obtém um ponteiro para o DataBuffer real.
-    DataBuffer* data_buffer_ptr = &_shm_layout->buffer_pool[buffer_index];
-
-    // Preenche a porta de origem no buffer, para que o Gateway saiba quem enviou.
-    data_buffer_ptr->port = _my_port;
-    data_buffer_ptr->data_type = _type;
-    auto wrapper = new ShmBufferWrapper(data_buffer_ptr);
-    wrapper->set_payload_size(payload_size);
-
-    // 3. Cria e retorna o wrapper que implementa a interface AbstractBuffer.
-    return wrapper;
-}
-
-void SharedMemoryEngine::free(Buffer buf) {
-    if (!buf) return;
-    ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
-    DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
-
-    if (data_buffer_ptr) { // Só faz algo se o buffer apontar para memória partilhada
-        // Calcula o índice do buffer.
-        BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
-        // Chama a função do layout que decrementa o ref_count e liberta se necessário.
-        _shm_layout->releaseBuffer(buffer_index);
-    }
-
-    // Apaga o objeto C++ do wrapper.
-    delete concrete_buf;
-}
-
-int SharedMemoryEngine::send(Buffer buf) {
-    if (!buf) return -1;
-
-    // 1. Converte a interface de volta para o tipo concreto para aceder ao DataBuffer.
-    ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
-    DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
-
-    // 2. Calcula o índice do buffer a partir do seu ponteiro.
-    BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
-
-    // 3. Usa a função sendMessage() do shm_layout para notificar o Gateway.
-    _shm_layout->sendMessage(buffer_index, data_buffer_ptr->data_type);
-
-    // Retorna o tamanho do payload, mantendo a interface consistente.
-    return buf->get_payload_size();
-}
-int SharedMemoryEngine::receive(Buffer buf) {
-    if (!buf) {
-        return -1;
-    }
-
-    // 1. Converte o "envelope" que a NIC nos deu para o nosso tipo concreto.
-    ShmBufferWrapper* envelope_buf = static_cast<ShmBufferWrapper*>(buf);
-
-    // 2. Espera na nossa mailbox privada por uma notificação do Gateway.
-    // A função getMessage() já implementa a lógica de semáforos correta.
-    ConsumerMailbox& my_mailbox = _shm_layout->mailboxes[_my_port];
-    BufferPos received_buffer_index = my_mailbox.getMessage();
-
-    // 3. Obtém o ponteiro para o DataBuffer real que o Gateway nos encaminhou.
-    DataBuffer* received_data_ptr = &_shm_layout->buffer_pool[received_buffer_index];
-
-    // 4. "Preenche" o envelope, fazendo-o apontar para os dados reais.
-    // Isto é o coração do "no-copy" dentro da pilha de protocolos.
-    envelope_buf->init(received_data_ptr);
-
-    // Para consistência, precisamos de saber o tamanho do payload.
-    // Vamos assumir que este tamanho está guardado no DataBuffer.
-    // Se não estiver, teríamos de o adicionar à struct DataBuffer.
-    // Por agora, vamos assumir que o payload ocupa o espaço todo.
-    unsigned int message_size = Traits<RT_CSVP>::MTU; // Provisório
-    envelope_buf->set_payload_size(message_size);
-
-    // 5. Retorna o tamanho da mensagem útil para a NIC.
-    return message_size;
-}
-
-void SharedMemoryEngine::subscribe(DataType dataType){
-    this->_shm_layout->sendSubscribe(_my_port, dataType);
-}
-
-void SharedMemoryEngine::unsubscribe(DataType dataType){
-    this->_shm_layout->sendUnsubscribe(_my_port, dataType);
-}
-
-
-------------------------------
-
-./project/src/components/sensors/acceleration_sensor/AccelerationSensor.cpp:
-
-#include "AccelerationSensor.hpp"
-#include "helpers/packets.hpp"
-
-#include <iostream>
-#include <random>
-#include <chrono>
-
-AccelerationSensor::AccelerationSensor(int id, Communicator<RT_CSVP>* comm)
-    : Sensor<RT_CSVP>(id, comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
-
-AccelerationSensor::~AccelerationSensor() {
-    if (_running) shutdown();
-}
-
-void AccelerationSensor::initialize() {
-    _running = true;
-    calibrate();
-    _process_thread = std::thread(&AccelerationSensor::process, this);
-}
-
-void AccelerationSensor::shutdown() {
-    _running = false;
-    if (_process_thread.joinable()) _process_thread.join();
-}
-
-void AccelerationSensor::process() {
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    while (_running) {
-        float new_Acceleration = read();
-        long long timestamp = now_us();
-
-        std::cout << "[" << _id << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
-        " Timestamp: " << timestamp << std::endl;
-
-        AccelerationDataPacket packet;
-        packet.sensor_id = _id;
-        packet.Acceleration_ms2 = new_Acceleration;
-        packet.timestamp = timestamp;
-
-        Message msg(&packet, sizeof(packet));
-        _communicator->send(&msg);
-
-        // Dorme pelo intervalo definido pelo sampling_rate
-        long sleep_duration_ms = static_cast<long>(500.0);
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
-    }
-}
-
-void AccelerationSensor::handleMessage(const Message& msg) {
-    // Sensores geralmente não processam mensagens recebidas
-}
-
-float AccelerationSensor::read() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_real_distribution<> distrib(0, 10.0);
-    last_reading = distrib(gen);
-    return last_reading;
-}
-
-bool AccelerationSensor::calibrate() {
-    std::cout << "[" << _id << "] Sensor de Velocidade calibrado." << std::endl;
-    return true;
-}
-
-
-------------------------------
-
-./project/src/components/sensors/acceleration_sensor/AccelerationSensor.hpp:
-
-#pragma once
-#include "components/sensor.hpp"
-#include "api/rt_csvp.hpp"
-#include <thread>
-
-
-class AccelerationSensor : public Sensor<RT_CSVP> {
-public:
-    AccelerationSensor(int id, Communicator<RT_CSVP>* comm);
-    ~AccelerationSensor();
-
-    void initialize() override;
-    void process() override;
-    void shutdown() override;
-    void handleMessage(const Message& msg) override;
-
-    float read() override;
-    bool calibrate() override;
-
-private:
-    std::thread _process_thread;
-    bool _running;
-};
-
-
-------------------------------
-
-./project/src/components/sensors/acceleration_sensor/main.cpp:
-
-#include "AccelerationSensor.hpp"
-#include "api/nic.hpp"
-#include "api/shared_memory_engine.hpp"
-
-#include "helpers/packets.hpp"
-#include "api/rt_csvp.hpp"
-
-#include <future>
-
-int main() {
-    try {
-        SharedMemoryEngine engine;
-        engine.SetType(ACCELERATION_INFO);
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
-
-        const RT_CSVP::Port SENSOR_PORT = 2002;
-        RT_CSVP::Address sensor_address(NIC::Address(), SENSOR_PORT);
-        Communicator<RT_CSVP> comm(&channel, sensor_address);
-
-        AccelerationSensor Acceleration_sensor(101, &comm);
-
-
-        Acceleration_sensor.start();
-
-        // Mantém o processo principal vivo
-        std::promise<void>().get_future().wait();
-
-    } catch (const std::exception& e) {
-        std::cerr << "Erro no processo AccelerationSensor: " << e.what() << std::endl;
-    }
-    return 0;
-}
-
-
-------------------------------
-
-./project/src/components/sensors/speed_sensor/SpeedSensor.cpp:
-
-#include "SpeedSensor.hpp"
-#include "helpers/packets.hpp"
-#include <iostream>
-#include <random>
-#include <chrono>
-
-SpeedSensor::SpeedSensor(int id, Communicator<RT_CSVP>* comm)
-    : Sensor<RT_CSVP>(id, comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
-
-SpeedSensor::~SpeedSensor() {
-    if (_running) shutdown();
-}
-
-void SpeedSensor::initialize() {
-    _running = true;
-    calibrate();
-    _process_thread = std::thread(&SpeedSensor::process, this);
-}
-
-void SpeedSensor::shutdown() {
-    _running = false;
-    if (_process_thread.joinable()) _process_thread.join();
-}
-
-void SpeedSensor::process() {
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    while (_running) {
-        float new_speed = read();
-        long long timestamp = now_us();
-        std::cout << "[" << _id << "] SpeedSensor leu: " << new_speed << " km/h."
-        << " Timestamp: " << timestamp << std::endl;
-
-        SpeedDataPacket packet;
-        packet.sensor_id = _id;
-        packet.speed_kmh = new_speed;
-        packet.timestamp = timestamp;
-
-        Message msg(&packet, sizeof(packet));
-        _communicator->send(&msg);
-
-        // Dorme pelo intervalo definido pelo sampling_rate
-        long sleep_duration_ms = static_cast<long>(500.0f);
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
-    }
-}
-
-void SpeedSensor::handleMessage(const Message& msg) {
-    // Sensores geralmente não processam mensagens recebidas
-}
-
-float SpeedSensor::read() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_real_distribution<> distrib(50.0, 100.0);
-    last_reading = distrib(gen);
-    return last_reading;
-}
-
-bool SpeedSensor::calibrate() {
-    std::cout << "[" << _id << "] Sensor de Velocidade calibrado." << std::endl;
-    return true;
-}
-
-
-------------------------------
-
-./project/src/components/sensors/speed_sensor/main.cpp:
-
-#include "SpeedSensor.hpp"
-#include "api/nic.hpp"
-#include "api/shared_memory_engine.hpp"
-#include "api/rt_csvp.hpp"
-#include "helpers/packets.hpp"
-
-#include <future>
-
-int main() {
-    try {
-        SharedMemoryEngine engine;
-        engine.SetType(SPEED_INFO);
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
-
-        const RT_CSVP::Port SENSOR_PORT = 2001;
-        RT_CSVP::Address sensor_address(NIC::Address(), SENSOR_PORT);
-        Communicator<RT_CSVP> comm(&channel, sensor_address);
-
-        SpeedSensor speed_sensor(101, &comm);
-
-        speed_sensor.start();
-
-        // Mantém o processo principal vivo
-        std::promise<void>().get_future().wait();
-
-    } catch (const std::exception& e) {
-        std::cerr << "Erro no processo SpeedSensor: " << e.what() << std::endl;
-    }
-    return 0;
-}
-
-
-------------------------------
-
-./project/src/components/sensors/speed_sensor/SpeedSensor.hpp:
-
-#pragma once
-#include "components/sensor.hpp"
-#include "api/rt_csvp.hpp"
-#include <thread>
-
-class SpeedSensor : public Sensor<RT_CSVP> {
-public:
-    SpeedSensor(int id, Communicator<RT_CSVP>* comm);
-    ~SpeedSensor();
-
-    void initialize() override;
-    void process() override;
-    void shutdown() override;
-    void handleMessage(const Message& msg) override;
-
-    float read() override;
-    bool calibrate() override;
-
-private:
-    std::thread _process_thread;
-    bool _running;
-};
-
-
-------------------------------
-
-./project/src/components/actuators/accelerator/Accelerator.cpp:
-
-#include "Accelerator.hpp"
-#include "helpers/packets.hpp"
-
-#include <iostream>
-#include <chrono>
-
-Accelerator::Accelerator(int id, Communicator<RT_CSVP>* comm)
-    : Actuator<RT_CSVP>(id, comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
-
-Accelerator::~Accelerator() {
-    if (_running) shutdown();
-}
-
-void Accelerator::initialize() {
-    _running = true;
-    _process_thread = std::thread(&Accelerator::process, this);
-    _receiver_thread = std::thread(&Accelerator::handleMessage, this, Message()); // Inicia a thread de recebimento
-}
-
-void Accelerator::shutdown() {
-    _running = false;
-    if (_process_thread.joinable()) _process_thread.join();
-    if (_receiver_thread.joinable()) _receiver_thread.join();
-}
-
-void Accelerator::process() {
-    while (_running) {
-        // Simula o atuador ajustando seu estado para o alvo
-        if (current_state < target_state) current_state += 0.5f;
-        if (current_state > target_state) current_state -= 0.5f;
-
-        std::cout << "[" << _id << "] Acelerador: Estado Atual=" << current_state
-                  << "%, Alvo=" << target_state << "%" << std::endl;
-        std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
-    }
-}
-
-void Accelerator::handleMessage(const Message& msg) {
-    while(_running) {
-
-        Message my_msg;
-        my_msg.resize(1500);
-        // If no message was returned, skip to next iteration.
-        if (!this->_communicator->receive(&my_msg)){
-            continue;
-        };
-
-        long long timestamp = now_us();
-
-        auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
-        std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"
-        << " Timestamp: " << timestamp << std::endl;
-
-        this->target_state = packet->target_percentage;
-    }
-}
-
-
-------------------------------
-
-./project/src/components/actuators/accelerator/Accelerator.hpp:
-
-#pragma once
-#include "components/actuator.hpp"
-#include "api/rt_csvp.hpp"
-#include <thread>
-
-class Accelerator : public Actuator<RT_CSVP> {
-public:
-    Accelerator(int id, Communicator<RT_CSVP>* comm);
-    ~Accelerator();
-
-    void initialize() override;
-    void process() override;
-    void shutdown() override;
-    void handleMessage(const Message& msg) override;
-
-private:
-    std::thread _receiver_thread;
-    std::thread _process_thread;
-    bool _running;
-};
-
-
-------------------------------
-
-./project/src/components/actuators/accelerator/main.cpp:
-
-#include "Accelerator.hpp"
-#include "api/nic.hpp"
-#include "api/shared_memory_engine.hpp"
-#include "api/rt_csvp.hpp"
-
-#include "helpers/packets.hpp"
-
-#include <future>
-
-int main() {
-    try {
-
-        SharedMemoryEngine engine;
-        engine.subscribe(ACCELERATION_INFO);
-
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
-
-        const RT_CSVP::Port ACTUATOR_LOGICAL_PORT = 3001;
-        RT_CSVP::Address actuator_address(NIC::Address(), ACTUATOR_LOGICAL_PORT);
-        Communicator<RT_CSVP> comm(&channel, actuator_address);
-
-        Accelerator accelerator(201, &comm);
-        accelerator.start();
-
-        std::promise<void>().get_future().wait();
-
-    } catch (const std::exception& e) {
-        std::cerr << "Erro no processo Accelerator: " << e.what() << std::endl;
-    }
-    return 0;
-}
-
-
-------------------------------
-
-./project/src/components/actuators/brake/main.cpp:
-
-#include "Brake.hpp"
-#include "api/nic.hpp"
-#include "api/shared_memory_engine.hpp"
-#include "api/rt_csvp.hpp"
-
-#include "helpers/packets.hpp"
-
-#include <future>
-
-int main() {
-    try {
-        SharedMemoryEngine engine;
-        engine.subscribe(SPEED_INFO);
-
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
-
-        const RT_CSVP::Port ACTUATOR_PORT = 3002;
-        RT_CSVP::Address actuator_address(NIC::Address(), ACTUATOR_PORT);
-        Communicator<RT_CSVP> comm(&channel, actuator_address);
-
-        Brake Brake(201, &comm);
-        Brake.start();
-
-        std::promise<void>().get_future().wait();
-
-    } catch (const std::exception& e) {
-        std::cerr << "Erro no processo Brake: " << e.what() << std::endl;
-    }
-    return 0;
-}
-
-
-------------------------------
-
-./project/src/components/actuators/brake/Brake.hpp:
-
-#pragma once
-#include "components/actuator.hpp"
-#include "api/rt_csvp.hpp"
-#include <thread>
-
-
-class Brake : public Actuator<RT_CSVP> {
-public:
-    Brake(int id, Communicator<RT_CSVP>* comm);
-    ~Brake();
-
-    void initialize() override;
-    void process() override;
-    void shutdown() override;
-    void handleMessage(const Message& msg) override;
-
-private:
-    std::thread _receiver_thread;
-    std::thread _process_thread;
-    bool _running;
-};
-
-
-------------------------------
-
-./project/src/components/actuators/brake/Brake.cpp:
-
-#include "Brake.hpp"
-#include "helpers/packets.hpp"
-
-#include <iostream>
-#include <chrono>
-
-Brake::Brake(int id, Communicator<RT_CSVP>* comm)
-    : Actuator<RT_CSVP>(id, comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
-
-Brake::~Brake() {
-    if (_running) shutdown();
-}
-
-void Brake::initialize() {
-    _running = true;
-    _process_thread = std::thread(&Brake::process, this);
-    _receiver_thread = std::thread(&Brake::handleMessage, this, Message()); // Inicia a thread de recebimento
-}
-
-void Brake::shutdown() {
-    _running = false;
-    if (_process_thread.joinable()) _process_thread.join();
-    if (_receiver_thread.joinable()) _receiver_thread.join();
-}
-
-void Brake::process() {
-    while (_running) {
-        // Simula o atuador ajustando seu estado para o alvo
-        if (current_state > target_state) current_state -= 0.5f;
-
-        std::cout << "[" << _id << "] Brake: Estado Atual=" << current_state
-                  << "%, Alvo=" << target_state << "%" << std::endl;
-        std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
-    }
-}
-
-void Brake::handleMessage(const Message& msg_placeholder) {
-    while(_running) {
-        Message received_msg;
-        received_msg.resize(sizeof(BrakeCommandPacket));
-
-        // If no message was returned, skip to next iteration.
-        if (!this->_communicator->receive(&received_msg)){
-            continue;
-        };
-
-        long long timestamp = now_us();
-
-        auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());
-        std::cout << "[" << _id << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%"
-        " Timestamp: " << timestamp << std::endl;
-
-        setTarget(packet->target_percentage);
-    }
-}
-
-
-------------------------------
-
-./project/src/components/gateways/gateway/gateway.hpp:
-
-#pragma once
-
-#include "components/component.hpp"
-#include <bitset>
-#include <map>
-#include <list>
-#include <thread>
-
-#include "helpers/shm_layout.hpp"
-
-
-class Gateway : public Component<RT_CSVP> {
-
-public:
-
-    Gateway(int gateway_id, Communicator<RT_CSVP>* comm);
-    ~Gateway() override;
-
-    void initialize() override;
-    void process() override;
-    void shutdown() override;
-    void handleMessage(const Message& msg) override;
-
-    /**
-     * @brief Checks the mailbox for new messages or requests.
-     *
-     * @return 0 if success, -1 if error.
-     */
-    int checkMailbox();
-
-    /**
-     * @brief Handles an incoming message request from a component.
-     *
-     * @param req The GatewayRequest object containing the request details.
-     * @return 0 if success, -1 if error.
-     */
-    int handleMessageRequest(const GatewayRequest req);
-
-    /**
-     * @brief Main loop for the gateway, handling communication and events.
-     *
-     * @return 0 if success, -1 if error.
-     */
-    int gatewayLoop();
-
-    void RTTSender();
-
-    void RTTReceiver();
-
-
-protected:
-    SharedMemoryLayout* shm_layout;
-    std::thread rtt_sender_thread;
-    std::thread rtt_receiver_thread;
-
-    bool isGateway;
-    /**
-    * @brief Tracks which component ports are currently in use in the system.
-    */
-    std::bitset<MAX_COMPONENTS> bitmap;
-
-    /**
-     * @brief Maps data types to lists of component ports that are interested in those data types.
-     * Accepts negative values.
-     */
-    std::map<DataType, std::list<Port>> consumers;
-
-    /**
-     * @brief Maps component ports to lists of data types they are interested in.
-     * Accepts negative values.
-     */
-    std::map<Port, std::list<DataType>> subscriptions;
-
-};
-
-
-------------------------------
-
-./project/src/components/gateways/gateway/main.cpp:
-
-#include "api/raw_socket_engine.hpp"
-#include "api/nic.hpp"
-#include "api/rt_csvp.hpp"
-#include "api/communicator.hpp"
-#include "gateway.hpp"
-
-#include <iostream>
-
-int main() {
-
-    try {
-        // 1. Inicializa as camadas singleton da pilha de rede
-        RawSocketEngine engine;
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
-
-        // 2. Define o endereço e cria o Communicator para este componente
-        const RT_CSVP::Port ECU_PORT = 1001;
-        RT_CSVP::Address my_address(NIC::Address(), ECU_PORT);
-        Communicator<RT_CSVP> comm(&channel, my_address);
-
-        Gateway gateway(0, &comm);
-        std::cout << "[Main] Processo do gateway inicializado com sucesso." << std::endl;
-        gateway.start();
-
-    } catch (const std::exception& e) {
-        std::cerr << "[Main] Um erro crítico ocorreu: " << e.what() << std::endl;
-        return 1;
-    }
-
-    return 0;
-}
-
-
-------------------------------
-
-./project/src/components/gateways/gateway/gateway.cpp:
-
-#include "api/rt_csvp.hpp"
-#include "gateway.hpp"
-#include "helpers/shm_layout.hpp"
-#include "helpers/packets.hpp"
-
-#include <semaphore.h>
-#include <chrono>
-#include <random>
-
-
-#include <stdexcept>
-#include <sys/shm.h>
-#include <fstream>
-Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSVP>(gateway_id, "GATEWAY", comm) {
-
-    std::ofstream("shmfile").close();
-
-    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
-    int shmid = shmget(key, sizeof(SharedMemoryLayout), IPC_CREAT | 0666);
-    void* shm_ptr = shmat(shmid, nullptr, 0);
-    shm_layout = static_cast<SharedMemoryLayout*>(shm_ptr);
-
-    if (!this->shm_layout) {
-        throw std::runtime_error("Gateway: Shared memory layout is null.");
-    }
-
-    new (this->shm_layout) SharedMemoryLayout();
-    this->shm_layout->SetupMemory();
-    this->isGateway = true;
-}
-
-Gateway::~Gateway() {
-}
-
-int Gateway::checkMailbox() {
-    GatewayRequest req = this->shm_layout->gateway_mailbox.getRequest();
-    switch (req.message_type) {
-
-        case MESSAGE_TYPE_SEND: {
-            return this->handleMessageRequest(req);
-        }
-
-        default: {
-            return -1;
-        }
-    }
-}
-
-int Gateway::handleMessageRequest(GatewayRequest req) {
-
-    DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
-
-    if (false){
-        Message msg(&buffer.payload, sizeof(buffer.payload));
-        _communicator->send(&msg);
-    }
-    return 0;
-}
-
-
-
-void Gateway::initialize() {
-
-    rtt_sender_thread = std::thread(&Gateway::RTTSender, this);
-    rtt_receiver_thread = std::thread(&Gateway::RTTReceiver, this);
-
-    while (true){
-        sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
-        checkMailbox();
-    }
-}
-
-void Gateway::RTTSender(){
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> value_dist(1, 10000);
-    std::uniform_int_distribution<> sleep_dist(2000, 3000);
-
-    while (true) {
-        AppPacket packet_to_send;
-
-        auto addr = this->_communicator->getAddress().paddr();
-
-        for (int i = 0; i < 6; ++i) {
-            packet_to_send.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
-        }
-
-        packet_to_send.new_flag = 1;
-        packet_to_send.value = value_dist(gen);
-
-        Message message_to_send(&packet_to_send, sizeof(packet_to_send));
-
-        this->_communicator->send(&message_to_send);
-        auto now = now_us();
-        std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value
-        << " Timestamp: " << now << std::endl;
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
-    }
-}
-
-
-void Gateway::RTTReceiver(){
-    while (true) {
-        Message incoming_message;
-        incoming_message.resize(sizeof(AppPacket));
-
-        // A chamada receive() do communicator é bloqueante
-        bool success = this->_communicator->receive(&incoming_message);
-
-        AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
-        auto now = now_us();
-
-        std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag
-        << " Timestamp: " << now << std::endl;
-
-        if (packet->new_flag == 1) {
-            AppPacket reply_packet;
-
-            auto addr = this->_communicator->getAddress().paddr();
-
-            for (int i = 0; i < 6; ++i) {
-                reply_packet.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
-            }
-            reply_packet.new_flag = 0; // Marca como resposta
-            reply_packet.value = packet->value;
-
-            Message reply_message(&reply_packet, sizeof(reply_packet));
-
-            this->_communicator->send(&reply_message); // Usa o broadcast para responder
-        }
-    }
-}
-
-
-void Gateway::process(){
-
-}
-void Gateway::shutdown(){
-
-}
-void Gateway::handleMessage(const Message& msg){
-
 }
 
 

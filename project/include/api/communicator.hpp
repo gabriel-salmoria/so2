@@ -34,7 +34,7 @@ public:
     ~Communicator();
 
     // Broadcasts a message
-    bool send(const Message* message);
+    bool send(const void* data, unsigned int size);
 
     // Blocking call, message object needs to be instantiated before call
     bool receive(Message* message);
@@ -72,13 +72,21 @@ Communicator<Channel>::~Communicator()
 }
 
 template <typename Channel>
-bool Communicator<Channel>::send(const Message* message) {
-    // Set the same port, but to broadcast
-    Address destination(Ethernet::BROADCAST, _address.port());
-    // Tell the channel to send our message from our port to the broadcast address.
-    return (_channel->send(_address, destination, message->data(), message->size()) > 0);
-}
+bool Communicator<Channel>::send(const void* data, unsigned int size) {
+    // --- VERIFICAÇÃO DE SEGURANÇA ---
+    if (data == nullptr || size == 0) {
+        // Log de erro, se necessário
+        return false; // Falha rapidamente e de forma controlada
+    }
+    // Verificar se o tamanho não excede o MTU
+    if (size > Traits<RT_CSVP>::MTU) {
+        return false;
+    }
 
+    // Apenas se os dados forem válidos, a chamada é repassada
+    Address destination(Ethernet::BROADCAST, _address.port());
+    return (_channel->send(_address, destination, data, size) > 0);
+}
 template <typename Channel>
 bool Communicator<Channel>::receive(Message* message)
 {

@@ -51,8 +51,12 @@ int Gateway::handleMessageRequest(GatewayRequest req) {
     DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
 
     if (false){
-        Message msg(&buffer.payload, sizeof(buffer.payload));
-        _communicator->send(&msg);
+        // Antigo:
+        // Message msg(&buffer.payload, sizeof(buffer.payload));
+        // _communicator->send(&msg);
+        
+        // Novo: 
+        _communicator->send(&buffer.payload, sizeof(buffer.payload));
     }
     return 0;
 }
@@ -88,9 +92,12 @@ void Gateway::RTTSender(){
         packet_to_send.new_flag = 1;
         packet_to_send.value = value_dist(gen);
 
-        Message message_to_send(&packet_to_send, sizeof(packet_to_send));
-
-        this->_communicator->send(&message_to_send);
+        // Antigo
+        //Message message_to_send(&packet_to_send, sizeof(packet_to_send));
+        //this->_communicator->send(&message_to_send);
+        // Novo
+        this->_communicator->send(&packet_to_send, sizeof(packet_to_send));
+        
         auto now = now_us();
         std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value
         << " Timestamp: " << now << std::endl;
@@ -125,9 +132,13 @@ void Gateway::RTTReceiver(){
             reply_packet.new_flag = 0; // Marca como resposta
             reply_packet.value = packet->value;
 
-            Message reply_message(&reply_packet, sizeof(reply_packet));
+            // Antigo
+            // Message reply_message(&reply_packet, sizeof(reply_packet));
+            // this->_communicator->send(&reply_message); // Usa o broadcast para responder
+            // Novo
+            this->_communicator->send(&reply_packet, sizeof(reply_packet));
 
-            this->_communicator->send(&reply_message); // Usa o broadcast para responder
+            
         }
     }
 }

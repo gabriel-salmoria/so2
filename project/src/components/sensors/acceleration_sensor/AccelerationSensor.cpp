@@ -37,8 +37,7 @@ void AccelerationSensor::process() {
         packet.Acceleration_ms2 = new_Acceleration;
         packet.timestamp = timestamp;
 
-        Message msg(&packet, sizeof(packet));
-        _communicator->send(&msg);
+        _communicator->send(&packet, sizeof(packet));
 
         // Dorme pelo intervalo definido pelo sampling_rate
         long sleep_duration_ms = static_cast<long>(500.0);
