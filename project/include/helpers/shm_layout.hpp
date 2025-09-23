@@ -499,7 +499,7 @@ struct SharedMemoryLayout {
         pthread_mutex_unlock(&subscription_space.reader_mutex[data_type]);
 
         for (auto i = 1 ; i < MAX_COMPONENTS ; i++){
-            if (this->subscription_space.consumers[data_type][i] == 0){break;}
+            if (this->subscription_space.consumers[data_type][i] == 0) break;
             interested[total_interested] = this->subscription_space.consumers[data_type][i];
             total_interested++;
             };
