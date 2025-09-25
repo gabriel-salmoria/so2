@@ -34,30 +34,23 @@ Gateway::~Gateway() {
 
 int Gateway::checkMailbox() {
     GatewayRequest req = this->shm_layout->gateway_mailbox.getRequest();
-    switch (req.message_type) {
 
-        case MESSAGE_TYPE_SEND: {
-            return this->handleMessageRequest(req);
-        }
-
-        default: {
-            return -1;
-        }
+    if (req.message_type == MESSAGE_TYPE_SEND){
+        return this->handleMessageRequest(req);
     }
+    else {
+        std::cerr << "[Gateway] Recebido tipo de pedido inesperado: " << (int)req.message_type << std::endl;
+        return -1;
+    }
+
 }
 
 int Gateway::handleMessageRequest(GatewayRequest req) {
 
     DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
-
-    if (false){
-        // Antigo:
-        // Message msg(&buffer.payload, sizeof(buffer.payload));
-        // _communicator->send(&msg);
-        
-        // Novo: 
-        _communicator->send(&buffer.payload, sizeof(buffer.payload));
-    }
+    // Toda msg que chega na mailbox eu envio para fora
+    _communicator->send(&buffer.payload, sizeof(buffer.payload));
+    
     return 0;
 }
 
