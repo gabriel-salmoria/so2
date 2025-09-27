@@ -5,6 +5,11 @@
 #include <chrono>
 #include "ethernet.hpp"
 
+using commandType = uint32_t;
+
+#define COMMAND_SUBSCRIBE   0
+#define COMMAND_UNSUBSCRIBE 1
+
 // Forward declare the NIC class
 class NIC;
 class RT_CSVP;

@@ -148,10 +148,12 @@ int SharedMemoryEngine::receive(Buffer buf) {
     return message_size;
 }
 
-void SharedMemoryEngine::subscribe(DataType dataType){
-    this->_shm_layout->sendSubscribe(_my_port, dataType);
-}
+bool SharedMemoryEngine::subscribe(commandType com, DataType dataType){
+    if (com == COMMAND_SUBSCRIBE)
+        this->_shm_layout->sendSubscribe(_my_port, dataType);
 
-void SharedMemoryEngine::unsubscribe(DataType dataType){
-    this->_shm_layout->sendUnsubscribe(_my_port, dataType);
+    else if (com == COMMAND_UNSUBSCRIBE)
+        this->_shm_layout->sendUnsubscribe(_my_port, dataType);
+
+    return true;
 }

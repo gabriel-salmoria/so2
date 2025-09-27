@@ -48,6 +48,8 @@ public:
     // Blocking call, message object needs to be instantiated before call
     bool receive(Message* message);
 
+    bool subscribe(commandType com, DataType data);
+
     // Getters
     const Address& getAddress() const { return _address; }
     Port get_port() const { return _port; }
@@ -144,6 +146,12 @@ template <typename Channel>
 void Communicator<Channel>::update(Port port, Buffer buf)
 {
     Observer::update(port, buf);
+}
+
+
+template <typename Channel>
+bool Communicator<Channel>::subscribe(commandType com, DataType data) {
+    return _shm_engine->subscribe(com, data);
 }
 
 #endif // COMMUNICATOR_HPP

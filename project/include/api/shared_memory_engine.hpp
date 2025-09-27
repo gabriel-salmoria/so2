@@ -3,6 +3,7 @@
 
 #include "engine.hpp"
 #include "helpers/shm_layout.hpp"
+#include "helpers/traits.hpp"
 
 class SharedMemoryEngine : public Engine {
 public:
@@ -14,8 +15,7 @@ public:
     Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
     void free(Buffer buf) override;
 
-    void subscribe(DataType dataType);
-    void unsubscribe(DataType dataType);
+    bool subscribe(commandType com, DataType dataType);
 
     // getter so the component can know  its port
     Port getPort() const;
