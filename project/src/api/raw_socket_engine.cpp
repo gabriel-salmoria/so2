@@ -49,7 +49,7 @@ RawSocketEngine::RawSocketEngine() {
          new (&_buffer_pool[i]) EthernetFrameBuffer();
     }
 
-    _pool_head = 16;
+    _pool_head = 2;
     _pool_tail = 0;
 }
 
@@ -124,11 +124,10 @@ int RawSocketEngine::send(Buffer buf) {
 
     if (bytes_sent < 0) {
         perror("[RawSocketEngine] Erro ao enviar pacote");
+        return -1;
     } else {
+        return bytes_sent;
     }
-    return bytes_sent;
-
-    return sizeof(int);
 }
 
 int RawSocketEngine::receive(Buffer buf) {
@@ -140,17 +139,15 @@ int RawSocketEngine::receive(Buffer buf) {
     while (true) {
         bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
 
-        if (bytes_read <= 0) {
-            // Erro ou timeout, sair do loop
-            break;
+        if ((int)bytes_read <= 0) {
+            continue;
         }
 
         Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
+
         if (frame->mac_source != _mac_address) {
-            // Pacote válido de outra máquina, sair do loop para o processar
             break;
         }
-        // Se o pacote for nosso, ignorar e continuar no loop
     }
 
     if (bytes_read > 0) {

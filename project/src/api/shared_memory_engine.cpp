@@ -6,17 +6,15 @@
 #include <iostream>
 #include <fstream> // Required for std::ofstream
 
-#define SHM_FTOK_PATH "/tmp/shmfile"
-
 // O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
 SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), _my_port(0) {
     // If this is the gateway, it is responsible for creating the ftok file.
     if (is_gateway) {
-        std::ofstream(SHM_FTOK_PATH).close();
+        std::ofstream("/tmp/shmfile").close();
     }
 
     // 1. Get the key for the shared memory segment.
-    key_t key = ftok(SHM_FTOK_PATH, SHARED_MEMORY_KEY);
+    key_t key = ftok("/tmp/shmfile", SHARED_MEMORY_KEY);
     if (key == -1) {
         throw std::runtime_error("SharedMemoryEngine: ftok failed to create a key.");
     }
@@ -25,38 +23,33 @@ SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), 
         // I am the Gateway: I am responsible for CREATING the shared memory.
         shmid = shmget(key, sizeof(SharedMemoryLayout), IPC_CREAT | IPC_EXCL | 0666);
         if (shmid == -1) {
-            // It might already exist, try to attach to it as a fallback.
-            shmid = shmget(key, 0, 0);
-            if (shmid == -1) {
-                throw std::runtime_error("SharedMemoryEngine: Gateway failed to create or get shared memory.");
-            }
+            throw std::runtime_error("SharedMemoryEngine: Gateway failed to create or get shared memory.");
         }
         void* temp_ptr = shmat(shmid, nullptr, 0);
         _shm_layout = static_cast<SharedMemoryLayout*>(temp_ptr);
-        
+
         // As the creator, I must initialize the layout.
         new (_shm_layout) SharedMemoryLayout();
         _shm_layout->SetupMemory();
 
+        _my_port = _shm_layout->sendRegistration(1);
+        std::cout << "[SharedMemoryEngine] Gateway initialized shared memory and registered on port:" << (int)_my_port << std::endl;
+
     } else {
         // I am a regular component: I just need to get the existing memory.
         shmid = shmget(key, 0, 0);
+
         if (shmid == -1) {
             throw std::runtime_error("SharedMemoryEngine: Component failed to get shared memory. Is the Gateway running?");
         }
+
          void* temp_ptr = shmat(shmid, nullptr, 0);
         _shm_layout = static_cast<SharedMemoryLayout*>(temp_ptr);
-    }
-    
-    if (_shm_layout == (void*)-1) {
-       throw std::runtime_error("SharedMemoryEngine: shmat failed to attach to shared memory.");
+        _my_port = _shm_layout->sendRegistration();
     }
 
-    // 2. Register and get a port.
-    if (is_gateway) {
-        _my_port = _shm_layout->sendRegistration(1); // Special registration for port 1.
-    } else {
-        _my_port = _shm_layout->sendRegistration(); // Dynamic port for everyone else.
+    if (_shm_layout == (void*)-1) {
+       throw std::runtime_error("SharedMemoryEngine: shmat failed to attach to shared memory.");
     }
 }
 
@@ -92,6 +85,7 @@ Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsi
 }
 
 void SharedMemoryEngine::free(Buffer buf) {
+    std::cout << "[SharedMemoryEngine] Liberando buffer..." << std::endl;
     if (!buf) return;
     ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
     DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();

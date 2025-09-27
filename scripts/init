@@ -54,10 +54,10 @@ sleep 1
 
 
 # Find all executables named "main", excluding anything under "gateways"
-for bin in $(find "$COMPONENTS_DIR" -path "$COMPONENTS_DIR/gateways" -prune -o -type f -executable -name "main" -print); do
-    echo "[BOOT] Launching $bin ..."
-    "$bin" &
-done
+#for bin in $(find "$COMPONENTS_DIR" -path "$COMPONENTS_DIR/gateways" -prune -o -type f -executable -name "main" -print); do
+#    echo "[BOOT] Launching $bin ..."
+#    "$bin" &
+#done
 
 
 # wait for clean exit

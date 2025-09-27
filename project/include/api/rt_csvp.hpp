@@ -19,7 +19,7 @@ public:
     int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
 
     // Frees a buffer using the appropriate NIC.
-    void free(Buffer buf);
+    void free(Buffer buf, Address to);
 
 private:
     // Pointers to the interfaces this protocol will manage.

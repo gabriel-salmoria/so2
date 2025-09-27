@@ -42,7 +42,7 @@ boot_multiple_machines() {
             -machine virt \
             -nographic \
             -monitor unix:/tmp/qemu-$i.monitor,server,nowait \
-            -m 64M \
+            -m 128M \
             -kernel Image \
             -initrd initramfs.cpio \
             -append \"initrd=/init\" \

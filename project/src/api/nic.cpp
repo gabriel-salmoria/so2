@@ -1,5 +1,10 @@
 #include "api/nic.hpp"
 #include <iostream>
+#include "helpers/shm_buffer.hpp"
+#include "helpers/ethernet_buffer.hpp"
+#include "api/shared_memory_engine.hpp"
+#include "api/raw_socket_engine.hpp"
+
 
 // --- Construtor e Destrutor ---
 
@@ -22,6 +27,7 @@ NIC::NIC(Engine* engine)
 
 NIC::~NIC() {
     _running = false; // Sinaliza para a thread terminar
+     std::cout << "NIC: Destruindo NIC e esperando a thread de recebimento terminar..." << std::endl;
     if (_receive_thread.joinable()) {
         // Em um cenário real, seria necessário um mecanismo para desbloquear a chamada
         // do receive() da engine (ex: fechar o socket) para garantir que a thread termine.
@@ -101,5 +107,9 @@ NIC::Buffer NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_s
 
 // Recebe um buffer livre e adicione de volta a fila
 void NIC::free(Buffer buf) {
-    _engine->free(buf);
+    if (dynamic_cast<EthernetFrameBuffer*>(buf) && dynamic_cast<RawSocketEngine*>(_engine)) {
+        _engine->free(buf);
+    } else if (dynamic_cast<ShmBufferWrapper*>(buf) && dynamic_cast<SharedMemoryEngine*>(_engine)) {
+        _engine->free(buf);
+    }
 }

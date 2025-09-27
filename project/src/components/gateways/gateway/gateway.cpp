@@ -7,8 +7,8 @@
 #include <iostream>
 
 // The constructor is now simplified, calling the base class constructor.
-Gateway::Gateway(Communicator<RT_CSVP>* comm) 
-    : Component<RT_CSVP>("GATEWAY", comm), _running(false) 
+Gateway::Gateway(Communicator<RT_CSVP>* comm)
+    : Component<RT_CSVP>("GATEWAY", comm), _running(false)
 {
     // The base class constructor already fetched the port (which should be 1).
     if (this->_port != 1) {
@@ -46,12 +46,8 @@ void Gateway::RTTSender(){
         packet_to_send.new_flag = 1;
         packet_to_send.value = value_dist(gen);
 
-        // Antigo
-        //Message message_to_send(&packet_to_send, sizeof(packet_to_send));
-        //this->_communicator->send(&message_to_send);
-        // Novo
         this->_communicator->send(&packet_to_send, sizeof(packet_to_send));
-        
+
         auto now = now_us();
         std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value
         << " Timestamp: " << now << std::endl;
@@ -71,9 +67,13 @@ void Gateway::RTTReceiver(){
 
         AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
         auto now = now_us();
+;
 
-        std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag
-        << " Timestamp: " << now << std::endl;
+        if (packet->value != 0) {
+            std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag
+            << " Timestamp: " << now << std::endl;
+        }
+
 
         if (packet->new_flag == 1) {
             AppPacket reply_packet;
@@ -86,13 +86,10 @@ void Gateway::RTTReceiver(){
             reply_packet.new_flag = 0; // Marca como resposta
             reply_packet.value = packet->value;
 
-            // Antigo
-            // Message reply_message(&reply_packet, sizeof(reply_packet));
-            // this->_communicator->send(&reply_message); // Usa o broadcast para responder
             // Novo
             this->_communicator->send(&reply_packet, sizeof(reply_packet));
 
-            
+
         }
     }
 }

@@ -77,8 +77,9 @@ template <typename Channel>
 Communicator<Channel>::Communicator(bool enable_network_interface)
 {
     // Initialize the shared memory and get my port
-    _shm_engine = std::make_unique<SharedMemoryEngine>();
+    _shm_engine = std::make_unique<SharedMemoryEngine>(enable_network_interface);
     _port = _shm_engine->getPort();
+    std::cout << "[Communicator] SharedMemoryEngine initialized. Port: " << (int)_port<< std::endl;
 
     // Create the NIC that will operate over the shared memory engine.
     _shm_nic = std::make_unique<NIC>(_shm_engine.get());
@@ -101,7 +102,8 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
 
 template <typename Channel>
 Communicator<Channel>::~Communicator()
-{    
+{
+    std::cout << "[Communicator] Destructor called for port " << static_cast<int>(_port) << std::endl;
     // Detach from the channel before destruction.
     if (_channel) {
         _channel->detach(this, _port);
@@ -113,14 +115,15 @@ Communicator<Channel>::~Communicator()
 
 template <typename Channel>
 bool Communicator<Channel>::send(const void* data, unsigned int size) {
-    if (data == nullptr || size == 0 || size > Traits<RT_CSVP>::MTU) {
+    if (data == nullptr || size == 0 || size > Traits<RT_CSVP>::MTU || size > 1500) {
         return false;
     }
     // The destination for a generic send is a publish on the internal network.
     // We will later add a send_to for external communication.
-    typename Channel::Address destination(Ethernet::BROADCAST, 0); // Port 0 signifies publish
+    typename Channel::Address destination(Ethernet::BROADCAST, 1); // Port 0 signifies publish
     return (_channel->send(_address, destination, data, size) > 0);
 }
+
 
 template <typename Channel>
 bool Communicator<Channel>::receive(Message* message)
@@ -133,7 +136,7 @@ bool Communicator<Channel>::receive(Message* message)
     typename Channel::Address from;
     int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
 
-    _channel->free(buf);
+    _channel->free(buf, from);
     return (payload_size > 0);
 }
 

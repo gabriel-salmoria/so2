@@ -102,8 +102,20 @@ int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
 
 // [TEMP] For freeing, we assume for now that only the SHM NIC needs explicit freeing.
 // This might need refinement if RawSocketEngine also requires it.
-void RT_CSVP::free(Buffer buf) {
-    // For now, let's assume we can free on either, but shm_nic is the primary.
-    // A more robust solution might involve tagging the buffer with its source NIC.
-    _shm_nic->free(buf);
+void RT_CSVP::free(Buffer buf, Address addr) {
+    if (!buf) {
+        return;
+    }
+
+    // Decide which NIC to use for freeing based on the address.
+    NIC* target_nic = nullptr;
+    if (addr.paddr() != Ethernet::Address() && _raw_socket_nic) {
+        target_nic = _raw_socket_nic;
+    } else {
+        target_nic = _shm_nic;
+    }
+
+    if (target_nic) {
+        target_nic->free(buf);
+    }
 }

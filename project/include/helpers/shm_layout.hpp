@@ -170,7 +170,7 @@ struct RegistrationSpace {
     pthread_mutex_t registration_space_mutex;
 
     // Vector for holding all mapped components where index is PORT and content is PID
-    pid_t ports_map[MAX_COMPONENTS+1]; // The +1 is because of indexes starting in 1 (gateway)
+    bool ports_map[MAX_COMPONENTS+1]; // The +1 is because of indexes starting in 1 (gateway)
 
     RegistrationSpace() {
         pthread_mutexattr_t attr;
@@ -179,10 +179,11 @@ struct RegistrationSpace {
         pthread_mutex_init(&registration_space_mutex, &attr);
         pthread_mutexattr_destroy(&attr);
 
-        // Set Gateway PID as 1 (0 not used)
-        ports_map[1] = getpid();
-        //this->port = 0; [TEMP] If necessary, the gateway should be informed of its PID here, 
-        // but it's static so I didnt think it was necessary
+        ports_map[0] = true; // Port 0 is invalid, so we mark it as taken.
+        for (int i = 1; i < MAX_COMPONENTS+1; i++){
+            ports_map[i] = false;
+        }
+
     };
 };
 
@@ -305,47 +306,48 @@ struct SharedMemoryLayout {
     // =========================================================
 
     /**
-     * 
+     *
      * @brief Looks for first unallocated port and gets it (accepts specific port get for gateway).
-     * 
+     *
      * [TEMP] We should change the name to Register() or GetPort().
      *
      * @return The allocated Port for the component or 0 for error.
      */
-    Port sendRegistration(Port requested_port = 0) {
-    pthread_mutex_lock(&this->registration_space.registration_space_mutex);
+     Port sendRegistration(Port requested_port = 0) {
+         std::cout << "[SharedMemoryLayout] sendRegistration called for port " << (int)requested_port << std::endl;
+         pthread_mutex_lock(&this->registration_space.registration_space_mutex);
 
-    // Case 1: Gateway is requesting its static port.
-    if (requested_port == 1) {
-        if (this->registration_space.ports_map[1] == 0) {
-            this->registration_space.ports_map[1] = getpid();
-            pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
-            return 1;
-        } else {
-            // This is a critical configuration error if another component took port 1.
-            pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
-            return 0; // Return error
-        }
-    }
+         // Case 1: Gateway is requesting its static port.
+         if ((int)requested_port == 1) {
+             if (this->registration_space.ports_map[1] == 0) {
+                 this->registration_space.ports_map[1] = 1;
+                 pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+                 return 1;
+             } else {
+                 // This is a critical configuration error if another component took port 1.
+                 pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+                 return 0; // Return error
+             }
+         }
 
-    // Case 2: A regular component is requesting a dynamic port.
-    Port assigned_port = 0;
-    for (Port i = 2; i < MAX_COMPONENTS; i++) { // Start looking from port 2
-        if (this->registration_space.ports_map[i] == 0) {
-            this->registration_space.ports_map[i] = getpid();
-            assigned_port = i;
-            break;
-        }
-    }
+         // Case 2: A regular component is requesting a dynamic port.
+         Port assigned_port = 2;
+         for (Port i = 2; i < MAX_COMPONENTS; i++) { // Start looking from port 2
+             if (this->registration_space.ports_map[i] == 0) {
+                 this->registration_space.ports_map[i] = 1;
+                 assigned_port = i;
+                 break;
+             }
+         }
 
-    pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
-    return assigned_port;
-}
+         pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+         return assigned_port;
+     }
 
-    /**
-     * 
+     /**
+     *
      * @brief Unsubscribe from all data types and unregister port.
-     * 
+     *
      * [TEMP] We should change the name to UnRegister() or ReleasePort().
      * [TEMP] WE HAVE TO UNSUB FROM ALL THE DATATYPES WE ARE SUBBED IN
      */
@@ -358,9 +360,9 @@ struct SharedMemoryLayout {
     }
 
     /**
-     * 
+     *
      * @brief Subscribe a component to a new datatype
-     * 
+     *
      * [TEMP] We should change the name to Subscribe().
      * [TEMP] Maybe return something to show success/failure??
      */
@@ -397,11 +399,11 @@ struct SharedMemoryLayout {
     }
 
      /**
-     * 
+     *
      * @brief Unsubscribe a component from a datatype
-     * 
+     *
      * Remove itself from sub's list and fills the gap in the vector with last from list.
-     * 
+     *
      * [TEMP] We should change the name to Unsubscribe().
      * [TEMP] Maybe return something to show success/failure??
      */
@@ -420,8 +422,8 @@ struct SharedMemoryLayout {
 
         // Waits for its turn to write
         sem_wait(&subscription_space.resource_access[data_type]);
- 
-        // Actually unsubscribes, writing in the list for that data type        
+
+        // Actually unsubscribes, writing in the list for that data type
         for (auto i = 1 ; i < MAX_COMPONENTS ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){
                 pos = i-1;
@@ -485,15 +487,15 @@ struct SharedMemoryLayout {
     }
 
     /**
-     * 
+     *
      * @brief Send a message to all intereseted
-     * 
+     *
      * Remove itself from sub's list and fills the gap in the vector with last from list.
-     * 
+     *
      * [TEMP] Maybe create 2 versions, one for datatype and one for port directed message
      * [TEMP] I DID THIS IMAGINING THE DATA TYPE VERSION
      * [TEMP] Maybe return something to show success/failure??
-     * 
+     *
      * @param buffer_index Buffer index from warehouse
      * @param type Datatype whose subscribers will be notified for this message
      */
