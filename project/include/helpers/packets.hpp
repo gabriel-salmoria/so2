@@ -7,46 +7,32 @@ const DataType ACCELERATION_INFO    = 1;
 const DataType SPEED_INFO           = 2;
 
 
+// union to make the data be flexible. if needed, we can change later.
+// this is the best way to define a variable number of types in C/C++
+union Data {
+    float f;
+    int i;
+    uint8_t bytes[4];
+};
+
+
+struct MessagePacket {
+    uint8_t sender_mac[6];
+    Port sender_port;
+
+    uint8_t receiver_mac[6];
+    uint8_t receiver_port;
+
+    DataType data_type;
+    Data data;
+} __attribute__((packed));
+
+
+
 struct AppPacket {
     uint8_t sender_mac[6];
     uint8_t new_flag; // 1 se novo, 0 se já lido
     int value;
-} __attribute__((packed));
-
-
-// --- Brake ---
-
-// Pacote de comando para este atuador
-struct BrakeCommandPacket {
-    int target_id;
-    float target_percentage; // Ex: 0.0 a 100.0
-    int timestamp;
-} __attribute__((packed));
-
-
-// Pacote de dados específico para este sensor
-struct SpeedDataPacket {
-    int sensor_id;
-    float speed_kmh;
-    int timestamp;
-} __attribute__((packed));
-
-
-// --- Accelerator ---
-
-// Pacote de comando para este atuador
-struct AcceleratorCommandPacket {
-    int target_id;
-    float target_percentage; // Ex: 0.0 a 100.0
-    int timestamp;
-} __attribute__((packed));
-
-
-// Pacote de dados específico para este sensor
-struct AccelerationDataPacket {
-    int sensor_id;
-    float Acceleration_ms2;
-    int timestamp;
 } __attribute__((packed));
 
 

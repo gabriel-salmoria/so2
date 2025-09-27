@@ -42,7 +42,7 @@ void Accelerator::handleMessage(const Message& msg) {
     while(_running) {
 
         Message my_msg;
-        my_msg.resize(1500);
+        my_msg.resize(sizeof(MessagePacket));
         // If no message was returned, skip to next iteration.
         if (!this->_communicator->receive(&my_msg)){
             continue;
@@ -50,10 +50,10 @@ void Accelerator::handleMessage(const Message& msg) {
 
         long long timestamp = now_us();
 
-        auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
-        std::cout << "[" << _port << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"
+        auto packet = reinterpret_cast<MessagePacket*>(my_msg.data());
+        std::cout << "[" << _port << "] Acelerador: Novo alvo recebido: " << packet->data.f << "%"
         << " Timestamp: " << timestamp << std::endl;
 
-        this->target_state = packet->target_percentage;
+        this->target_state = packet->data.f;
     }
 }

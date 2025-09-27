@@ -39,7 +39,7 @@ void Brake::process() {
 void Brake::handleMessage(const Message& msg_placeholder) {
     while(_running) {
         Message received_msg;
-        received_msg.resize(sizeof(BrakeCommandPacket));
+        received_msg.resize(sizeof(MessagePacket));
 
         // If no message was returned, skip to next iteration.
         if (!this->_communicator->receive(&received_msg)){
@@ -48,10 +48,10 @@ void Brake::handleMessage(const Message& msg_placeholder) {
 
         long long timestamp = now_us();
 
-        auto* packet = reinterpret_cast<BrakeCommandPacket*>(received_msg.data());
-        std::cout << "[" << _port << "] Brake: Novo alvo recebido: " << packet->target_percentage << "%"
+        auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
+        std::cout << "[" << _port << "] Brake: Novo alvo recebido: " << packet->data.f << "%"
         " Timestamp: " << timestamp << std::endl;
 
-        setTarget(packet->target_percentage);
+        setTarget(packet->data.f);
     }
 }

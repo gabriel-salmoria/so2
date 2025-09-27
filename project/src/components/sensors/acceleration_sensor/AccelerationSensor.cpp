@@ -32,10 +32,20 @@ void AccelerationSensor::process() {
         std::cout << "[" << _port << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
         " Timestamp: " << timestamp << std::endl;
 
-        AccelerationDataPacket packet;
-        packet.sensor_id = _port;
-        packet.Acceleration_ms2 = new_Acceleration;
-        packet.timestamp = timestamp;
+
+        MessagePacket packet;
+        for (int i = 0; i < 6; i++) {
+            packet.sender_mac[i] = 0;
+            packet.receiver_mac[i] = 0;
+        }
+
+        packet.sender_port = _port;
+        packet.receiver_port = 0;
+
+        packet.data_type = ACCELERATION_INFO;
+        packet.data.f = new_Acceleration;
+
+
 
         _communicator->send(&packet, sizeof(packet));
 

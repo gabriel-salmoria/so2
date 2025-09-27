@@ -99,7 +99,7 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
     _address = typename Channel::Address(Ethernet::Address(), _port);
 
     // Attach this communicator as an observer to the channel to receive messages for its port.
-    _channel->attach(this, _port);
+    _channel->attach(this, (Port)1);
 }
 
 template <typename Channel>

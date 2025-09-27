@@ -30,10 +30,19 @@ void SpeedSensor::process() {
         std::cout << "[" << _port << "] SpeedSensor leu: " << new_speed << " km/h."
         << " Timestamp: " << timestamp << std::endl;
 
-        SpeedDataPacket packet;
-        packet.sensor_id = _port;
-        packet.speed_kmh = new_speed;
-        packet.timestamp = timestamp;
+        MessagePacket packet;
+
+        for (int i = 0; i < 6; i++) {
+            packet.sender_mac[i] = 0;
+            packet.receiver_mac[i] = 0;
+        }
+
+        packet.sender_port = _port;
+        packet.receiver_port = 0;
+
+        packet.data_type = SPEED_INFO;
+        packet.data.f = new_speed;
+
 
         _communicator->send(&packet, sizeof(packet));
 

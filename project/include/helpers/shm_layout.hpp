@@ -467,4 +467,9 @@ struct SharedMemoryLayout {
             this->mailboxes[interested[i]].sendMessage(buffer_index);
         }
     }
+
+    void send_to(BufferPos buffer_index, Port specific_port) {
+        this->buffer_pool[buffer_index].ref_count = 1;
+        this->mailboxes[specific_port].sendMessage(buffer_index);
+    }
 };

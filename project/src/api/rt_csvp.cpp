@@ -17,6 +17,8 @@ RT_CSVP::RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic)
         throw std::invalid_argument("RT_CSVP: The shared memory NIC cannot be null.");
     }
 
+    _shm_nic->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
+
     // The base class constructor already attached us to the shm_nic.
     // If the raw_socket_nic exists, we must also attach to it.
     if (_raw_socket_nic) {
@@ -34,7 +36,6 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
     } else {
         target_nic = _shm_nic;
     }
-
 
     // 1. Allocate a buffer from the chosen NIC. The NIC's alloc will handle headers.
     unsigned int packet_size = sizeof(Header) + size;

@@ -1,10 +1,22 @@
 
 #include "api/shared_memory_engine.hpp"
 #include "helpers/shm_buffer.hpp"
+#include "helpers/packets.hpp"
 #include <stdexcept>
 #include <sys/shm.h>
 #include <iostream>
 #include <fstream> // Required for std::ofstream
+
+
+
+
+// temporario, precisamos ter a definicao de header aqui
+struct Header {
+    Port source_port;
+    Port dest_port;
+} __attribute__((packed));
+
+
 
 // O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
 SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), _my_port(0) {
@@ -85,7 +97,6 @@ Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsi
 }
 
 void SharedMemoryEngine::free(Buffer buf) {
-    std::cout << "[SharedMemoryEngine] Liberando buffer..." << std::endl;
     if (!buf) return;
     ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
     DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
@@ -111,8 +122,25 @@ int SharedMemoryEngine::send(Buffer buf) {
     // 2. Calcula o índice do buffer a partir do seu ponteiro.
     BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
 
-    // 3. Usa a função sendMessage() do shm_layout para notificar o Gateway.
-    _shm_layout->sendMessage(buffer_index, data_buffer_ptr->data_type);
+    // POR QUE DIABOS 2???? 1 NAO FUNCIONA APENAS. NAO ENTENDO.
+    // possivelmente seja buffer_ptr+1 e dps header+1, algo assim.
+    MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload+sizeof(Header)+2);
+
+    // send to gateway
+    if (msg->receiver_mac[0] != 0){
+        Port gateway_port = 1;
+        _shm_layout->send_to(buffer_index, gateway_port);
+    }
+
+    // send to specific port
+    else if(msg->receiver_port){
+        _shm_layout->send_to(buffer_index, msg->receiver_port);
+    }
+
+    // publish to all interested
+    else {
+        _shm_layout->sendMessage(buffer_index, msg->data_type);
+    }
 
     // Retorna o tamanho do payload, mantendo a interface consistente.
     return buf->get_payload_size();
