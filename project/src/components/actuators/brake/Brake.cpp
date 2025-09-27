@@ -13,6 +13,8 @@ Brake::~Brake() {
 
 void Brake::initialize() {
     _running = true;
+    this->_communicator->subscribe(COMMAND_SUBSCRIBE, SPEED_INFO);
+
     _process_thread = std::thread(&Brake::process, this);
     _receiver_thread = std::thread(&Brake::handleMessage, this, Message()); // Inicia a thread de recebimento
 }

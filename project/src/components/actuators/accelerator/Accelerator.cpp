@@ -1,5 +1,6 @@
 #include "Accelerator.hpp"
 #include "helpers/packets.hpp"
+#include "helpers/traits.hpp"
 
 #include <iostream>
 #include <chrono>
@@ -13,6 +14,8 @@ Accelerator::~Accelerator() {
 
 void Accelerator::initialize() {
     _running = true;
+    this->_communicator->subscribe(COMMAND_SUBSCRIBE, ACCELERATION_INFO);
+
     _process_thread = std::thread(&Accelerator::process, this);
     _receiver_thread = std::thread(&Accelerator::handleMessage, this, Message()); // Inicia a thread de recebimento
 }

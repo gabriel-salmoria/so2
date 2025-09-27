@@ -98,73 +98,6 @@ struct ConsumerMailbox {
 };
 
 
-/**
- * @brief Gateway Request definition. It is used by components to notify the gateway of requests.
- * Each request contains a message type and a buffer index (will be negative if not necessary)
- */
-struct GatewayRequest {
-    MessageType message_type;
-    BufferPos buffer_index;
-};
-
-
-/**
- * @brief Gateway's mailbox structure.  It holds requests from components.
- * Each request is a GatewayRequest struct :
- */
-struct GatewayMailbox {
-
-    // Semaphore to notify the gateway that there are requests
-    // Gateway sleeps here if there are no requests
-    sem_t gateway_semaphore;
-
-    // if there are no slots available, the component sleeps here.
-    sem_t slots_available;
-
-    // avoid racing conditions between a component and the gateway.
-    pthread_mutex_t mailbox_mutex;
-
-    BufferPos head;
-    BufferPos tail;
-
-    GatewayRequest buffer_indices[MAILBOX_CAPACITY];
-
-
-    GatewayMailbox() : head(0), tail(0) {
-
-        pthread_mutexattr_t attr;
-        pthread_mutexattr_init(&attr);
-        pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
-        pthread_mutex_init(&mailbox_mutex, &attr);
-        pthread_mutexattr_destroy(&attr);
-
-        sem_init(&gateway_semaphore, 1, 0);
-        sem_init(&slots_available, 1, MAILBOX_CAPACITY-1);
-    }
-
-    void sendRequest(GatewayRequest req) {
-        sem_wait(&this->slots_available);
-        pthread_mutex_lock(&this->mailbox_mutex);
-        this->buffer_indices[this->head] = req;
-        this->head = (this->head + 1) % MAILBOX_CAPACITY;
-        pthread_mutex_unlock(&this->mailbox_mutex);
-
-        sem_post(&this->gateway_semaphore);
-    }
-
-    GatewayRequest getRequest() {
-        pthread_mutex_lock(&this->mailbox_mutex);
-
-        GatewayRequest req = this->buffer_indices[this->tail];
-        this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
-        pthread_mutex_unlock(&this->mailbox_mutex);
-
-        sem_post(&this->slots_available);
-
-        return req;
-    }
-};
-
 struct RegistrationSpace {
     // Global lock for Registration
     pthread_mutex_t registration_space_mutex;
@@ -240,9 +173,6 @@ struct SharedMemoryLayout {
 
     SubscriptionSpace subscription_space;
 
-    // Gateway's mailbox, to receive requests from components.
-    GatewayMailbox gateway_mailbox;
-
     // The buffer pool where the message data actually lives.
     DataBuffer buffer_pool[SHM_BUFFER_POOL_SIZE];
 
@@ -273,8 +203,6 @@ struct SharedMemoryLayout {
                 this->subscription_space.consumers[i][j] = 0;
             }
         }
-
-        this->gateway_mailbox = GatewayMailbox();
 
         for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
             new (&this->buffer_pool[i]) DataBuffer();
@@ -314,7 +242,6 @@ struct SharedMemoryLayout {
      * @return The allocated Port for the component or 0 for error.
      */
      Port sendRegistration(Port requested_port = 0) {
-         std::cout << "[SharedMemoryLayout] sendRegistration called for port " << (int)requested_port << std::endl;
          pthread_mutex_lock(&this->registration_space.registration_space_mutex);
 
          // Case 1: Gateway is requesting its static port.
