@@ -1,33 +1,21 @@
 #include "AccelerationSensor.hpp"
-#include "api/nic.hpp"
-#include "api/shared_memory_engine.hpp"
+#include "api/communicator.hpp"
 
-#include "helpers/packets.hpp"
-#include "api/rt_csvp.hpp"
-
+#include <iostream>
 #include <future>
 
 int main() {
     try {
-        SharedMemoryEngine engine;
-        engine.SetType(ACCELERATION_INFO);
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
+        Communicator<RT_CSVP> comm;
 
-        const RT_CSVP::Port SENSOR_PORT = 2002;
-        RT_CSVP::Address sensor_address(NIC::Address(), SENSOR_PORT);
-        Communicator<RT_CSVP> comm(&channel, sensor_address);
-
-        AccelerationSensor Acceleration_sensor(101, &comm);
-
-
+        AccelerationSensor Acceleration_sensor(&comm);
         Acceleration_sensor.start();
 
-        // Mantém o processo principal vivo
+        // Keeps the main process alive indefinitely
         std::promise<void>().get_future().wait();
 
     } catch (const std::exception& e) {
-        std::cerr << "Erro no processo AccelerationSensor: " << e.what() << std::endl;
+        std::cerr << "Error in AccelerationSensor process: " << e.what() << std::endl;
     }
     return 0;
 }

@@ -4,24 +4,27 @@
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
 
-// RT_CSVP é a implementação concreta do template Protocol.
-// Ele herda de Protocol<NIC>, especificando que usará a sua classe NIC.
+// RT_CSVP is the concrete implementation of the Protocol template.
+// It inherits from Protocol<NIC>, specifying that it will use our NIC class.
 class RT_CSVP : public Protocol<NIC> {
 public:
-    // O construtor passa o ponteiro da NIC para a classe base Protocol
-    // e também passa o número do protocolo que ele representa, lido do Traits.
-    RT_CSVP(NIC* nic);
+    RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic = nullptr);
 
-    // --- Implementação dos Métodos Virtuais Puros da Classe Protocol ---
+    // --- Implementation of Pure Virtual Methods from Protocol Class ---
 
-    // Constrói e envia um pacote do nosso protocolo.
+    // Builds and sends a protocol packet, routing it to the correct NIC.
     int send(Address& from, Address& to, const void* data, unsigned int size) override;
 
-    // Extrai dados de um buffer recebido do nosso protocolo.
+    // Extracts data from a received buffer.
     int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
 
-    // Simplesmente chama o free do NIC
+    // Frees a buffer using the appropriate NIC.
     void free(Buffer buf);
+
+private:
+    // Pointers to the interfaces this protocol will manage.
+    NIC* _shm_nic;
+    NIC* _raw_socket_nic;
 };
 
 #endif // RT_CSVP_HPP

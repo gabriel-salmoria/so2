@@ -4,8 +4,8 @@
 #include <random>
 #include <chrono>
 
-SpeedSensor::SpeedSensor(int id, Communicator<RT_CSVP>* comm)
-    : Sensor<RT_CSVP>(id, comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
+SpeedSensor::SpeedSensor(Communicator<RT_CSVP>* comm)
+    : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
 
 SpeedSensor::~SpeedSensor() {
     if (_running) shutdown();
@@ -27,11 +27,11 @@ void SpeedSensor::process() {
     while (_running) {
         float new_speed = read();
         long long timestamp = now_us();
-        std::cout << "[" << _id << "] SpeedSensor leu: " << new_speed << " km/h."
+        std::cout << "[" << _port << "] SpeedSensor leu: " << new_speed << " km/h."
         << " Timestamp: " << timestamp << std::endl;
 
         SpeedDataPacket packet;
-        packet.sensor_id = _id;
+        packet.sensor_id = _port;
         packet.speed_kmh = new_speed;
         packet.timestamp = timestamp;
 
@@ -56,6 +56,6 @@ float SpeedSensor::read() {
 }
 
 bool SpeedSensor::calibrate() {
-    std::cout << "[" << _id << "] Sensor de Velocidade calibrado." << std::endl;
+    std::cout << "[" << _port << "] Sensor de Velocidade calibrado." << std::endl;
     return true;
 }

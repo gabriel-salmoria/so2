@@ -1,70 +1,31 @@
-#include "api/rt_csvp.hpp"
 #include "gateway.hpp"
-#include "helpers/shm_layout.hpp"
 #include "helpers/packets.hpp"
 
-#include <semaphore.h>
 #include <chrono>
 #include <random>
-
-
 #include <stdexcept>
-#include <sys/shm.h>
-#include <fstream>
-Gateway::Gateway(int gateway_id, Communicator<RT_CSVP>* comm) : Component<RT_CSVP>(gateway_id, "GATEWAY", comm) {
+#include <iostream>
 
-    std::ofstream("shmfile").close();
-
-    key_t key = ftok("shmfile", SHARED_MEMORY_KEY);
-    int shmid = shmget(key, sizeof(SharedMemoryLayout), IPC_CREAT | 0666);
-    void* shm_ptr = shmat(shmid, nullptr, 0);
-    shm_layout = static_cast<SharedMemoryLayout*>(shm_ptr);
-
-    if (!this->shm_layout) {
-        throw std::runtime_error("Gateway: Shared memory layout is null.");
+// The constructor is now simplified, calling the base class constructor.
+Gateway::Gateway(Communicator<RT_CSVP>* comm) 
+    : Component<RT_CSVP>("GATEWAY", comm), _running(false) 
+{
+    // The base class constructor already fetched the port (which should be 1).
+    if (this->_port != 1) {
+        throw std::runtime_error("Gateway error: Did not receive the expected Port 1.");
     }
-
-    new (this->shm_layout) SharedMemoryLayout();
-    this->shm_layout->SetupMemory();
-    this->isGateway = true;
 }
 
 Gateway::~Gateway() {
-}
-
-int Gateway::checkMailbox() {
-    GatewayRequest req = this->shm_layout->gateway_mailbox.getRequest();
-
-    if (req.message_type == MESSAGE_TYPE_SEND){
-        return this->handleMessageRequest(req);
+    if (_running) {
+        shutdown();
     }
-    else {
-        std::cerr << "[Gateway] Recebido tipo de pedido inesperado: " << (int)req.message_type << std::endl;
-        return -1;
-    }
-
 }
-
-int Gateway::handleMessageRequest(GatewayRequest req) {
-
-    DataBuffer& buffer = this->shm_layout->buffer_pool[req.buffer_index];
-    // Toda msg que chega na mailbox eu envio para fora
-    _communicator->send(&buffer.payload, sizeof(buffer.payload));
-    
-    return 0;
-}
-
-
 
 void Gateway::initialize() {
-
+    _running = true;
     rtt_sender_thread = std::thread(&Gateway::RTTSender, this);
     rtt_receiver_thread = std::thread(&Gateway::RTTReceiver, this);
-
-    while (true){
-        sem_wait(&this->shm_layout->gateway_mailbox.gateway_semaphore);
-        checkMailbox();
-    }
 }
 
 void Gateway::RTTSender(){
@@ -136,13 +97,20 @@ void Gateway::RTTReceiver(){
     }
 }
 
-
-void Gateway::process(){
-
+// These methods are part of the component contract but are not used by the gateway's test logic.
+void Gateway::process() {
+    // The main logic is handled by the sender/receiver threads.
+    // This method can remain empty or wait on the threads.
+    rtt_sender_thread.join();
+    rtt_receiver_thread.join();
 }
-void Gateway::shutdown(){
 
+void Gateway::shutdown() {
+    _running = false;
+    if (rtt_sender_thread.joinable()) rtt_sender_thread.join();
+    if (rtt_receiver_thread.joinable()) rtt_receiver_thread.join();
 }
-void Gateway::handleMessage(const Message& msg){
 
+void Gateway::handleMessage(const Message& msg) {
+    // The RTT receiver has its own message handling loop.
 }

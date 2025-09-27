@@ -1,30 +1,21 @@
-#include "api/raw_socket_engine.hpp"
-#include "api/nic.hpp"
-#include "api/rt_csvp.hpp"
-#include "api/communicator.hpp"
 #include "gateway.hpp"
-
+#include "api/communicator.hpp" // Único include da API necessário
 #include <iostream>
+#include <future> // Para manter o processo vivo
 
 int main() {
 
     try {
-        // 1. Inicializa as camadas singleton da pilha de rede
-        RawSocketEngine engine;
-        NIC nic(&engine);
-        RT_CSVP channel(&nic);
+        // 1. Create the communicator, passing 'true' to enable the network stack.
+        Communicator<RT_CSVP> comm(true);
 
-        // 2. Define o endereço e cria o Communicator para este componente
-        const RT_CSVP::Port ECU_PORT = 1001;
-        RT_CSVP::Address my_address(NIC::Address(), ECU_PORT);
-        Communicator<RT_CSVP> comm(&channel, my_address);
-
-        Gateway gateway(0, &comm);
-        std::cout << "[Main] Processo do gateway inicializado com sucesso." << std::endl;
-        gateway.start();
+        // 2. Create the gateway component.
+        Gateway gateway(&comm);
+        std::cout << "[Main] Gateway process initialized successfully" << std::endl;
+        gateway.start(); // The gateway's internal logic will run in its own threads.
 
     } catch (const std::exception& e) {
-        std::cerr << "[Main] Um erro crítico ocorreu: " << e.what() << std::endl;
+        std::cerr << "[Main] A critical error occurred: " << e.what() << std::endl;
         return 1;
     }
 

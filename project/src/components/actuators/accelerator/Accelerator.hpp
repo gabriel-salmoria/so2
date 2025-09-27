@@ -5,7 +5,7 @@
 
 class Accelerator : public Actuator<RT_CSVP> {
 public:
-    Accelerator(int id, Communicator<RT_CSVP>* comm);
+    Accelerator(Communicator<RT_CSVP>* comm);
     ~Accelerator();
 
     void initialize() override;

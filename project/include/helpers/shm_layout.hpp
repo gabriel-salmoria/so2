@@ -306,25 +306,41 @@ struct SharedMemoryLayout {
 
     /**
      * 
-     * @brief Looks for first unallocated port and gets it.
+     * @brief Looks for first unallocated port and gets it (accepts specific port get for gateway).
      * 
      * [TEMP] We should change the name to Register() or GetPort().
      *
      * @return The allocated Port for the component or 0 for error.
      */
-    Port sendRegistration() {
-        Port response = 0;
-        pthread_mutex_lock(&this->registration_space.registration_space_mutex);
-        for (Port i = 1; i < MAX_COMPONENTS ; i++){
-            if (this->registration_space.ports_map[i] == 0){
-                this->registration_space.ports_map[i] = getpid();
-                response = i;
-                break;
-            }
+    Port sendRegistration(Port requested_port = 0) {
+    pthread_mutex_lock(&this->registration_space.registration_space_mutex);
+
+    // Case 1: Gateway is requesting its static port.
+    if (requested_port == 1) {
+        if (this->registration_space.ports_map[1] == 0) {
+            this->registration_space.ports_map[1] = getpid();
+            pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+            return 1;
+        } else {
+            // This is a critical configuration error if another component took port 1.
+            pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+            return 0; // Return error
         }
-        pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
-        return response;
     }
+
+    // Case 2: A regular component is requesting a dynamic port.
+    Port assigned_port = 0;
+    for (Port i = 2; i < MAX_COMPONENTS; i++) { // Start looking from port 2
+        if (this->registration_space.ports_map[i] == 0) {
+            this->registration_space.ports_map[i] = getpid();
+            assigned_port = i;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&this->registration_space.registration_space_mutex);
+    return assigned_port;
+}
 
     /**
      * 

@@ -5,7 +5,7 @@
 
 class SpeedSensor : public Sensor<RT_CSVP> {
 public:
-    SpeedSensor(int id, Communicator<RT_CSVP>* comm);
+    SpeedSensor(Communicator<RT_CSVP>* comm);
     ~SpeedSensor();
 
     void initialize() override;

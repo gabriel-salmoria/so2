@@ -4,8 +4,8 @@
 #include <iostream>
 #include <chrono>
 
-Accelerator::Accelerator(int id, Communicator<RT_CSVP>* comm)
-    : Actuator<RT_CSVP>(id, comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
+Accelerator::Accelerator(Communicator<RT_CSVP>* comm)
+    : Actuator<RT_CSVP>(comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
 
 Accelerator::~Accelerator() {
     if (_running) shutdown();
@@ -29,7 +29,7 @@ void Accelerator::process() {
         if (current_state < target_state) current_state += 0.5f;
         if (current_state > target_state) current_state -= 0.5f;
 
-        std::cout << "[" << _id << "] Acelerador: Estado Atual=" << current_state
+        std::cout << "[" << _port << "] Acelerador: Estado Atual=" << current_state
                   << "%, Alvo=" << target_state << "%" << std::endl;
         std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
     }
@@ -48,7 +48,7 @@ void Accelerator::handleMessage(const Message& msg) {
         long long timestamp = now_us();
 
         auto packet = reinterpret_cast<AcceleratorCommandPacket*>(my_msg.data());
-        std::cout << "[" << _id << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"
+        std::cout << "[" << _port << "] Acelerador: Novo alvo recebido: " << packet->target_percentage << "%"
         << " Timestamp: " << timestamp << std::endl;
 
         this->target_state = packet->target_percentage;

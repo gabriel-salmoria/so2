@@ -111,7 +111,7 @@ private:
 
 
         // O notify do nosso Observed interno espera um ponteiro para os dados (AbstractBuffer**).
-        if (!_observed.notify((Port)1, buf)) {
+        if (!_observed.notify(dest_port, buf)) {
             _nic->free(buf);
         }
     }

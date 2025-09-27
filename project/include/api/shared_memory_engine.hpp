@@ -6,7 +6,7 @@
 
 class SharedMemoryEngine : public Engine {
 public:
-    SharedMemoryEngine();
+    SharedMemoryEngine(bool is_gateway = false);
     ~SharedMemoryEngine() override;
 
     int send(Buffer buf) override;

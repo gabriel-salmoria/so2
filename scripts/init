@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # ============================================
-# THIS WILL BE RAN INSIDE THE VIRTUAL MACHINES
+# THIS WILL BE RUN INSIDE THE VIRTUAL MACHINES
 #           BE CAREFUL IF CHANGING.
 # ============================================
 
@@ -13,7 +13,7 @@ echo "[BOOT] Booting minimal RT Linux ..."
 # ========================================
 
 # make the dirs so that we can get intel
-mkdir -p /proc /sys /dev /lib
+mkdir -p /proc /sys /dev /lib /tmp
 
 # mounting proc so that we get the (possibly) useful stuff
 mount -t proc proc /proc

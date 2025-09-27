@@ -6,7 +6,7 @@
 
 class AccelerationSensor : public Sensor<RT_CSVP> {
 public:
-    AccelerationSensor(int id, Communicator<RT_CSVP>* comm);
+    AccelerationSensor(Communicator<RT_CSVP>* comm);
     ~AccelerationSensor();
 
     void initialize() override;

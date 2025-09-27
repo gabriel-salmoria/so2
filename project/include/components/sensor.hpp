@@ -5,28 +5,25 @@
 template<typename Protocol>
 class Sensor : public Component<Protocol> {
 protected:
-    float sampling_rate; // frequencia que o sensor realiza as leituras (intervalo entre as medições).
-    float last_reading; // para acessar a ultima leitura sem precisar fazer uma nova medição
-    bool data_ready; // indica se existe um novo dado p/ processamento
+    float sampling_rate; // Frequency for readings
+    float last_reading;  // To access last read value without new read
+    bool data_ready;     // Indicates if there is new data to process
 
 public:
-    // --- AJUSTE AQUI: de std::string para int ---
-    Sensor(int sensor_id, Communicator<Protocol>* comm, float rate = 1.0f)
-        : Component<Protocol>(sensor_id, "SENSOR", comm), // Passa o ID como int
+    Sensor(Communicator<Protocol>* comm, float rate = 1.0f)
+        : Component<Protocol>("SENSOR", comm),
           sampling_rate(rate), last_reading(0.0f), data_ready(false) {}
     
     virtual ~Sensor() = default;
     
-    // --- Contrato do Sensor (métodos a serem implementados pelas classes filhas) ---
+    // --- Sensor's Contract (to be implemented by children classes) ---
     virtual float read() = 0;
     virtual bool calibrate() = 0;
     
-    // --- Getters e Setters ---
+    // --- Getters and Setters ---
     float getSamplingRate() const { return sampling_rate; }
     void setSamplingRate(float rate) { sampling_rate = rate; }
     
     bool hasNewData() const { return data_ready; }
     float getLastReading() const { return last_reading; }
-    
-   
 };

@@ -6,7 +6,7 @@
 
 class Brake : public Actuator<RT_CSVP> {
 public:
-    Brake(int id, Communicator<RT_CSVP>* comm);
+    Brake(Communicator<RT_CSVP>* comm);
     ~Brake();
 
     void initialize() override;

@@ -2,18 +2,27 @@
 #define COMMUNICATOR_HPP
 
 #include <iostream>
+#include <memory>
 
 #include "helpers/observer_interfaces.hpp"
 #include "helpers/message.hpp"
 #include "helpers/ethernet.hpp"
 #include "helpers/traits.hpp"
 
-// Forward-declare the Channel template (your Protocol class)
-template <typename T>
-class Protocol;
+#include "api/protocol.hpp"
+#include "api/nic.hpp"
+#include "api/shared_memory_engine.hpp"
+#include "api/raw_socket_engine.hpp"
+#include "api/rt_csvp.hpp"
 
-// This class acts as an Observer of a Channel (Protocol), listening for messages
-// on a specific Port. It provides a simple, blocking send/receive interface for the application.
+/**
+ * @class Communicator
+ * @brief Acts as the main entry point for the application to interact with the communication stack.
+ *
+ * This class observes a Channel (Protocol), listening for messages on a specific Port.
+ * It provides a simple, blocking send/receive interface for the application and now manages
+ * the entire lifecycle of the underlying communication stack (Engines, NICs, Protocol).
+ */
 template <typename Channel>
 class Communicator : public Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>
 {
@@ -27,8 +36,8 @@ public:
 
 public:
     // --- Method declaration ---
-    // Constructs a communicator and attaches it to a specific port
-    Communicator(Channel* channel, const Address& address);
+    // Constructs a communicator (maybe with two engines, according to parameter received)
+    explicit Communicator(bool enable_network_interface = false);
 
     //Destructor. Detaches the communicator from the channel.
     ~Communicator();
@@ -39,16 +48,24 @@ public:
     // Blocking call, message object needs to be instantiated before call
     bool receive(Message* message);
 
-    const Address& getAddress() const {
-        return _address;
-    }
+    // Getters
+    const Address& getAddress() const { return _address; }
+    Port get_port() const { return _port; }
 
 private:
     // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
     void update(Port port, Buffer buf) override;
 
 private:
-    Channel* _channel; // Pointer to the protocol layer below
+     // --- Communication Stack Members ---
+    // The Communicator now owns the entire stack using smart pointers.
+    // (Smart pointers are destroyed when its owner is, in the correct order)
+    std::unique_ptr<SharedMemoryEngine> _shm_engine;
+    std::unique_ptr<RawSocketEngine> _raw_socket_engine; // Only created for the Gateway
+    std::unique_ptr<NIC> _shm_nic;
+    std::unique_ptr<NIC> _raw_socket_nic; // Only created for the Gateway
+    std::unique_ptr<Channel> _channel;
+
     Port _port;        // The port this communicator is bound to
     Address _address;  // The full address this communicator is bound to
 };
@@ -57,66 +74,73 @@ private:
 // --- Method Implementations ---
 
 template <typename Channel>
-Communicator<Channel>::Communicator(Channel* channel, const Address& address)
-    : _channel(channel), _address(address)
+Communicator<Channel>::Communicator(bool enable_network_interface)
 {
-    // Subscribe using the port from our full address.
-    _channel->attach(this, (Port)1);
+    // Initialize the shared memory and get my port
+    _shm_engine = std::make_unique<SharedMemoryEngine>();
+    _port = _shm_engine->getPort();
+
+    // Create the NIC that will operate over the shared memory engine.
+    _shm_nic = std::make_unique<NIC>(_shm_engine.get());
+
+    // Conditionally initialize the Raw Socket interface for inter-VM communication.
+    if (enable_network_interface) {
+        _raw_socket_engine = std::make_unique<RawSocketEngine>();
+        _raw_socket_nic = std::make_unique<NIC>(_raw_socket_engine.get());
+    }
+
+    // Initialize RT_CSVP (second NIC is a raw pointer if it doesn't exist)
+    _channel = std::make_unique<Channel>(_shm_nic.get(), _raw_socket_nic.get());
+
+    // Construct the full address using the dynamic port. The MAC address part is null for SHM.
+    _address = typename Channel::Address(Ethernet::Address(), _port);
+
+    // Attach this communicator as an observer to the channel to receive messages for its port.
+    _channel->attach(this, _port);
 }
 
 template <typename Channel>
 Communicator<Channel>::~Communicator()
-{
-    // Unsubscribe from the channel.
-    _channel->detach(this, _port);
+{    
+    // Detach from the channel before destruction.
+    if (_channel) {
+        _channel->detach(this, _port);
+    }
+    // The std::unique_ptrs will automatically handle the deletion of the owned objects
+    // (_channel, _shm_nic, _raw_socket_nic, _shm_engine, _raw_socket_engine)
+    // in the correct reverse order of their creation. No manual 'delete' is needed.
 }
 
 template <typename Channel>
 bool Communicator<Channel>::send(const void* data, unsigned int size) {
-    // --- VERIFICAÇÃO DE SEGURANÇA ---
-    if (data == nullptr || size == 0) {
-        // Log de erro, se necessário
-        return false; // Falha rapidamente e de forma controlada
-    }
-    // Verificar se o tamanho não excede o MTU
-    if (size > Traits<RT_CSVP>::MTU) {
+    if (data == nullptr || size == 0 || size > Traits<RT_CSVP>::MTU) {
         return false;
     }
-
-    // Apenas se os dados forem válidos, a chamada é repassada
-    Address destination(Ethernet::BROADCAST, _address.port());
+    // The destination for a generic send is a publish on the internal network.
+    // We will later add a send_to for external communication.
+    typename Channel::Address destination(Ethernet::BROADCAST, 0); // Port 0 signifies publish
     return (_channel->send(_address, destination, data, size) > 0);
 }
+
 template <typename Channel>
 bool Communicator<Channel>::receive(Message* message)
 {
-    // 1. This is the blocking call. The application thread will sleep for up to
-    // RECEIVE_TIMEOUT milisseconds waiting for a message. If there isn't one, return false.
     Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
 
     if (!buf) {
-        return false;
+        return false; // Timeout occurred.
     }
-
-    // 2. We have received a buffer. Now, use the channel's utility 'receive' method
-    //    to parse the buffer and copy the payload into our message object.
-    Address from;
+    typename Channel::Address from;
     int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
 
-    // 3. We finaly free the buffer used for the receive communication
     _channel->free(buf);
-
     return (payload_size > 0);
 }
 
 template <typename Channel>
 void Communicator<Channel>::update(Port port, Buffer buf)
 {
-    // This is the callback from the Protocol layer.
-    // We call the base class's update method, which will put the buffer
-    // in a thread-safe queue and signal the semaphore that the receive()
-    // method is waiting on.
-    Observer::update((Port)1, buf);
+    Observer::update(port, buf);
 }
 
 #endif // COMMUNICATOR_HPP
