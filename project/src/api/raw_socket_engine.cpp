@@ -1,16 +1,32 @@
+// Salve como: project/src/api/raw_socket_engine.cpp
 
 #include <stdexcept>
 #include <iostream>
 #include <cstring>
+#include <csignal>
+#include <fcntl.h>
+#include <semaphore.h>
+#include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
-#include <unistd.h>
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
 
-
 #include "api/raw_socket_engine.hpp"
+
+// --- Inicialização do ponteiro estático ---
+RawSocketEngine* RawSocketEngine::_instance_for_handler = nullptr;
+
+
+// --- Implementação do Signal Handler ---
+// Esta função é chamada pelo SO quando um pacote chega no socket (devido ao SIGIO)
+void RawSocketEngine::packet_arrival_handler(int signum) {
+    if (_instance_for_handler) {
+        // 'sem_post' incrementa o semáforo, liberando a thread que espera em 'sem_wait' no método receive()
+        sem_post(&_instance_for_handler->_sem_packet_received);
+    }
+}
 
 
 RawSocketEngine::RawSocketEngine() {
@@ -20,6 +36,15 @@ RawSocketEngine::RawSocketEngine() {
         perror("Error in socket initialization");
         throw std::runtime_error("Failed to initialize raw socket.");
     }
+
+    // --- Configuração para SIGIO (Propagação Imediata) ---
+    _instance_for_handler = this; // Aponta a variável estática para esta instância
+    sem_init(&_sem_packet_received, 0, 0); // Inicializa o semáforo com 0
+    signal(SIGIO, packet_arrival_handler); // Registra o handler para o sinal SIGIO
+    fcntl(_socket_fd, F_SETOWN, getpid()); // Define este processo como o "dono" do socket para receber o sinal
+    int flags = fcntl(_socket_fd, F_GETFL);
+    fcntl(_socket_fd, F_SETFL, flags | O_ASYNC); // Habilita o modo I/O assíncrono no socket
+    // --------------------------------------------------------
 
     // 2. Obtém o índice da interface de rede "eth0"
     _interface_index = if_nametoindex("eth0");
@@ -49,17 +74,63 @@ RawSocketEngine::RawSocketEngine() {
          new (&_buffer_pool[i]) EthernetFrameBuffer();
     }
 
-    _pool_head = 2;
+    _pool_head = 0;
     _pool_tail = 0;
 }
 
 RawSocketEngine::~RawSocketEngine() {
+    sem_destroy(&_sem_packet_received); // Libera os recursos do semáforo
     if (_socket_fd >= 0) {
         close(_socket_fd);
-    } else {
     }
 }
 
+// O método receive agora espera pelo sinal em vez de bloquear no recvfrom
+int RawSocketEngine::receive(Buffer buf) {
+    // A thread da NIC irá bloquear aqui, em vez de na chamada de sistema recvfrom.
+    // O bloqueio é liberado pelo nosso signal handler via sem_post.
+    sem_wait(&_sem_packet_received);
+
+    EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
+    void* frame_ptr = concrete_buf->get_frame_ptr();
+    unsigned int max_size = sizeof(Ethernet::Frame);
+    int bytes_read = 0;
+
+    // Loop para garantir que lemos um pacote que não foi enviado por nós mesmos.
+    // Como o socket agora é assíncrono, a chamada recvfrom retorna imediatamente.
+    while (true) {
+        bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
+
+        if ((int)bytes_read <= 0) {
+            // Se não havia nada para ler (ou ocorreu um erro), continuamos esperando pelo próximo sinal.
+            // Para simplificar, podemos apenas retornar e deixar a NIC chamar receive novamente.
+            return -1;
+        }
+
+        Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
+
+        // Se o pacote não for nosso, quebramos o loop para processá-lo.
+        if (frame->mac_source != _mac_address) {
+            break;
+        }
+        // Se for nosso, o loop continua e tentará ler o próximo pacote disponível.
+    }
+
+    if (bytes_read > 0) {
+        unsigned int header_size = sizeof(Ethernet::Header);
+        if (bytes_read > (int)header_size) {
+            concrete_buf->set_payload_size(bytes_read - header_size);
+        } else {
+            concrete_buf->set_payload_size(0);
+        }
+    } else if (bytes_read < 0) {
+        perror("[RawSocketEngine] Erro ao receber dados");
+    }
+
+    return bytes_read;
+}
+
+// ... (O resto do arquivo .cpp, como alloc, free, send, get_self_mac_address, permanece inalterado)
 
 Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
     {
@@ -128,40 +199,6 @@ int RawSocketEngine::send(Buffer buf) {
     } else {
         return bytes_sent;
     }
-}
-
-int RawSocketEngine::receive(Buffer buf) {
-    EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
-    void* frame_ptr = concrete_buf->get_frame_ptr();
-    unsigned int max_size = sizeof(Ethernet::Frame);
-    int bytes_read = 0;
-
-    while (true) {
-        bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
-
-        if ((int)bytes_read <= 0) {
-            continue;
-        }
-
-        Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
-
-        if (frame->mac_source != _mac_address) {
-            break;
-        }
-    }
-
-    if (bytes_read > 0) {
-        unsigned int header_size = sizeof(Ethernet::Header);
-        if (bytes_read > (int)header_size) {
-            concrete_buf->set_payload_size(bytes_read - header_size);
-        } else {
-            concrete_buf->set_payload_size(0);
-        }
-    } else if (bytes_read < 0) {
-        perror("[RawSocketEngine] Erro ao receber dados");
-    }
-
-    return bytes_read;
 }
 
 Engine::Address RawSocketEngine::get_self_mac_address() {
