@@ -6,6 +6,28 @@
 #include <stdexcept>
 #include <iostream>
 
+
+void print(MessagePacket* packet){
+    // lets print the whole packet
+    std::cout << "[gateway] packet details: " << " sender mac: ";
+    for (int i = 0; i < 6; ++i) {
+        std::cout << std::hex << static_cast<int>(packet->sender_mac[i]);
+        if (i < 5) std::cout << ":";
+    }
+    // lets print the whole packet
+    std::cout << " receiver mac: ";
+    for (int i = 0; i < 6; ++i) {
+        std::cout << std::hex << static_cast<int>(packet->receiver_mac[i]);
+        if (i < 5) std::cout << ":";
+    }
+
+    std::cout << " Sender Port: " << std::dec << static_cast<int>(packet->sender_port);
+    std::cout << " Receiver Port: " << static_cast<int>(packet->receiver_port);
+    std::cout << " Data Type: " << static_cast<int>(packet->data_type);
+    std::cout << " Data: " << packet->data.i;
+    std::cout << " New Flag: " << static_cast<int>(packet->new_flag) << std::endl;
+}
+
 // The constructor is now simplified, calling the base class constructor.
 Gateway::Gateway(Communicator<RT_CSVP>* comm)
     : Component<RT_CSVP>("GATEWAY", comm), _running(false)
@@ -24,82 +46,49 @@ Gateway::~Gateway() {
 
 void Gateway::initialize() {
     _running = true;
-    rtt_sender_thread = std::thread(&Gateway::RTTSender, this);
-    rtt_receiver_thread = std::thread(&Gateway::RTTReceiver, this);
+    this->process();
 }
 
-void Gateway::RTTSender(){
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> value_dist(1, 10000);
-    std::uniform_int_distribution<> sleep_dist(2000, 3000);
+void Gateway::process() {
+    Message received_msg;
+    received_msg.resize(sizeof(MessagePacket));
 
-    while (true) {
-        AppPacket packet_to_send;
+    auto addr = this->_communicator->getAddress().paddr();
 
-        auto addr = this->_communicator->getAddress().paddr();
-
-        for (int i = 0; i < 6; ++i) {
-            packet_to_send.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
+    while (true){
+        if (!this->_communicator->receive(&received_msg)){
+            continue;
         }
 
-        packet_to_send.new_flag = 1;
-        packet_to_send.value = value_dist(gen);
-
-        this->_communicator->send(&packet_to_send, sizeof(packet_to_send));
-
-        auto now = now_us();
-        std::cout << "[Remetente] >>> Mensagem enviada. Dados: " << packet_to_send.value
-        << " Timestamp: " << now << std::endl;
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
-    }
-}
+        auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
 
 
-void Gateway::RTTReceiver(){
-    while (true) {
-        Message incoming_message;
-        incoming_message.resize(sizeof(AppPacket));
-
-        // A chamada receive() do communicator é bloqueante
-        bool success = this->_communicator->receive(&incoming_message);
-
-        AppPacket* packet = reinterpret_cast<AppPacket*>(incoming_message.data());
-        auto now = now_us();
-;
-
-        if (packet->value != 0) {
-            std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->value << " | New: " << (int)packet->new_flag
-            << " Timestamp: " << now << std::endl;
-        }
-
-
-        if (packet->new_flag == 1) {
-            AppPacket reply_packet;
-
-            auto addr = this->_communicator->getAddress().paddr();
+        // send to other vms
+        if (packet->sender_mac[0] == 0) {
+            MessagePacket response_packet;
+            memcpy(&response_packet, packet, sizeof(MessagePacket));
 
             for (int i = 0; i < 6; ++i) {
-                reply_packet.sender_mac[i] = static_cast<uint8_t>(addr.bytes[i]);
+                response_packet.receiver_port = 0;
+                response_packet.sender_mac[i] = addr.bytes[i];
             }
-            reply_packet.new_flag = 0; // Marca como resposta
-            reply_packet.value = packet->value;
-
-            // Novo
-            this->_communicator->send(&reply_packet, sizeof(reply_packet));
 
 
+            this->_communicator->send(&response_packet, sizeof(response_packet));
+        }
+
+        else {
+            MessagePacket response_packet;
+            memcpy(&response_packet, packet, sizeof(MessagePacket));
+
+            response_packet.receiver_port = 0;
+            for (int i = 0; i < 6; i++) {
+                response_packet.sender_mac[i] = 0;
+                response_packet.receiver_mac[i] = 0;
+            }
+            this->_communicator->send(&response_packet, sizeof(response_packet));
         }
     }
-}
-
-// These methods are part of the component contract but are not used by the gateway's test logic.
-void Gateway::process() {
-    // The main logic is handled by the sender/receiver threads.
-    // This method can remain empty or wait on the threads.
-    rtt_sender_thread.join();
-    rtt_receiver_thread.join();
 }
 
 void Gateway::shutdown() {

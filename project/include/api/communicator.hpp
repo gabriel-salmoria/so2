@@ -90,13 +90,15 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
     if (enable_network_interface) {
         _raw_socket_engine = std::make_unique<RawSocketEngine>();
         _raw_socket_nic = std::make_unique<NIC>(_raw_socket_engine.get());
+        auto mac = Ethernet::Address(_raw_socket_engine->get_self_mac_address());
+        _address = Address(mac, _port);
     }
 
     // Initialize RT_CSVP (second NIC is a raw pointer if it doesn't exist)
     _channel = std::make_unique<Channel>(_shm_nic.get(), _raw_socket_nic.get());
 
     // Construct the full address using the dynamic port. The MAC address part is null for SHM.
-    _address = typename Channel::Address(Ethernet::Address(), _port);
+    if (!_raw_socket_engine) _address = typename Channel::Address(Ethernet::Address(), _port);
 
     // Attach this communicator as an observer to the channel to receive messages for its port.
     _channel->attach(this, (Port)1);
@@ -139,7 +141,7 @@ bool Communicator<Channel>::receive(Message* message)
     int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
 
     _channel->free(buf, from);
-    return (payload_size > 0);
+    return (payload_size > 1);
 }
 
 template <typename Channel>

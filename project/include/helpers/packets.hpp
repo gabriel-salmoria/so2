@@ -5,6 +5,7 @@
 // --- Type Definitions ---
 const DataType ACCELERATION_INFO    = 1;
 const DataType SPEED_INFO           = 2;
+const DataType RTT_INFO             = 3;
 
 
 // union to make the data be flexible. if needed, we can change later.
@@ -17,6 +18,7 @@ union Data {
 
 
 struct MessagePacket {
+    bool new_flag;
     uint8_t sender_mac[6];
     Port sender_port;
 

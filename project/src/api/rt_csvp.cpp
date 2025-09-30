@@ -5,6 +5,7 @@
 
 #include "api/rt_csvp.hpp"
 #include "helpers/traits.hpp"
+#include "helpers/packets.hpp"
 
 
 // The constructor now accepts two NICs and attaches itself as an observer to both.
@@ -31,11 +32,11 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
 
     // Decides which NIC to use based on MAC (if MAC=0, uses shm)
     NIC* target_nic = nullptr;
-    if (to.paddr() != Ethernet::Address() && _raw_socket_nic) {
-        target_nic = _raw_socket_nic;
-    } else {
-        target_nic = _shm_nic;
-    }
+
+    MessagePacket* msg = reinterpret_cast<MessagePacket*>(const_cast<void*>(data));
+    if (msg->sender_mac[0]) target_nic = _raw_socket_nic;
+    else target_nic = _shm_nic;
+
 
     // 1. Allocate a buffer from the chosen NIC. The NIC's alloc will handle headers.
     unsigned int packet_size = sizeof(Header) + size;
@@ -83,6 +84,14 @@ int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
 
     // 3. Construct the full source address (MAC from the link layer + Port from our layer).
     from = Address(buf->get_source_mac(), ntohs(proto_header->source_port));
+    MessagePacket* msg = reinterpret_cast<MessagePacket*>(proto_header + 1);
+
+    Ethernet::Address addr;
+    for (int i = 0; i < 6; i++) {
+        addr.bytes[i] = reinterpret_cast<uint8_t>(msg->sender_mac[i]);
+    }
+
+    from = Address(addr, ntohs(proto_header->source_port));
 
     // 4. Calculate the size of the application payload.
     unsigned int total_header_size = sizeof(Header);

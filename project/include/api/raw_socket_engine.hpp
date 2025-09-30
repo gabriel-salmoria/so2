@@ -21,8 +21,6 @@ public:
 
     Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
     void free(Buffer buf) override;
-
-private:
     Address get_self_mac_address();
 
 private:
