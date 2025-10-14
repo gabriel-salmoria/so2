@@ -34,8 +34,13 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
     NIC* target_nic = nullptr;
 
     MessagePacket* msg = reinterpret_cast<MessagePacket*>(const_cast<void*>(data));
+    // Antigo:
     if (msg->sender_mac[0]) target_nic = _raw_socket_nic;
     else target_nic = _shm_nic;
+
+    // Novo e não funfa!
+    // if (msg->receiver_mac[0] != 0 && _raw_socket_nic) target_nic = _raw_socket_nic;
+    // else target_nic = _shm_nic;
 
 
     // 1. Allocate a buffer from the chosen NIC. The NIC's alloc will handle headers.

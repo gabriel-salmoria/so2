@@ -19,4 +19,7 @@ public:
 private:
     std::thread _process_thread;
     bool _running;
+
+    void interest_listener_loop();
+    std::thread _interest_listener_thread;
 };

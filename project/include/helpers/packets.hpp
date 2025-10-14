@@ -3,9 +3,11 @@
 #include <chrono>
 
 // --- Type Definitions ---
-const DataType ACCELERATION_INFO    = 1;
-const DataType SPEED_INFO           = 2;
-const DataType RTT_INFO             = 3;
+const DataType ACCELERATION_INFO        = 1;
+const DataType SPEED_INFO               = 2;
+const DataType RTT_INFO                 = 3;
+const DataType ACCELERATION_INTEREST    = 4;
+const DataType SPEED_INTEREST           = 5;
 
 
 // union to make the data be flexible. if needed, we can change later.
