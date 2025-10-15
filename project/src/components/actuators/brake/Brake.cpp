@@ -33,6 +33,8 @@ void Brake::initialize() {
     interest_packet.data_type = SPEED_INTEREST; 
     interest_packet.data.f = 200000.0f;  
 
+    this->_communicator->send(&interest_packet, sizeof(interest_packet));
+
     _process_thread = std::thread(&Brake::process, this);
     _receiver_thread = std::thread(&Brake::handleMessage, this, Message()); // Inicia a thread de recebimento
 }

@@ -81,7 +81,7 @@ void SpeedSensor::interest_listener_loop() {
 
         std::thread response_thread([this, requester_port,requester_mac, period_us]() {
             while (this->_running) {
-                float current_speed = 50.0; //this->read();
+                float current_speed = 10.0; //this->read();
                 MessagePacket response_packet;
 
                 for (int i = 0; i < 6; i++) {
@@ -91,14 +91,13 @@ void SpeedSensor::interest_listener_loop() {
                 response_packet.sender_port = this->_port;
                 response_packet.receiver_port = requester_port; 
                 memcpy(response_packet.receiver_mac, requester_mac, 6);
+                response_packet.data_type = SPEED_INFO;
+                response_packet.data.f = current_speed;
                 
                 // --- DEBUG PRINT 2: Verificar o MAC que será enviado na resposta ---
                 printf("[%u] SpeedSensor: Configurando MAC de destino para a resposta: %02x:%02x:%02x:%02x:%02x:%02x\n",
                        _port, response_packet.receiver_mac[0], response_packet.receiver_mac[1], response_packet.receiver_mac[2], response_packet.receiver_mac[3], response_packet.receiver_mac[4], response_packet.receiver_mac[5]);
 
-
-                response_packet.data_type = SPEED_INFO;
-                response_packet.data.f = current_speed;
 
                 this->_communicator->send(&response_packet, sizeof(response_packet));
                 long long timestamp = now_us();

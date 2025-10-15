@@ -73,8 +73,8 @@ void Gateway::process() {
                 response_packet.sender_mac[i] = addr.bytes[i];
             }
             //--- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
-            std::cout << "[Gateway] MENSAGEM LOCAL -> EXTERNA. Preparando para enviar:" << std::endl;
-            print(&response_packet);
+            // std::cout << "[Gateway] MENSAGEM LOCAL -> EXTERNA. Preparando para enviar:" << std::endl;
+            // print(&response_packet);
 
 
             this->_communicator->send(&response_packet, sizeof(response_packet));
@@ -86,12 +86,12 @@ void Gateway::process() {
 
             response_packet.receiver_port = 0;
             for (int i = 0; i < 6; i++) {
-                // response_packet.sender_mac[i] = 0; //Mudar isso junto com o if de escolha de nic no rt_csvp é o que faz quebrar
-                response_packet.receiver_mac[i] = 0;
+                response_packet.sender_mac[i] = 0; //Mudar isso junto com o if de escolha de nic no rt_csvp é o que faz quebrar
+                // response_packet.receiver_mac[i] = 0;
             }
             // --- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
-            std::cout << "[Gateway] MENSAGEM EXTERNA -> LOCAL Preparando para enviar:" << std::endl;
-            print(&response_packet);
+            // std::cout << "[Gateway] MENSAGEM EXTERNA -> LOCAL Preparando para enviar:" << std::endl;
+            // print(&response_packet);
             this->_communicator->send(&response_packet, sizeof(response_packet));
         }
     }
