@@ -68,19 +68,20 @@ void Gateway::process() {
             MessagePacket response_packet;
             memcpy(&response_packet, packet, sizeof(MessagePacket));
 
+            std::cout << "receiver port before zeroing: " << (int)response_packet.receiver_port << std::endl;
             // na teoria deveria retirar essa linhas pois não posso zerar o port, mas da erro legal se tiro 
-            response_packet.receiver_port = 0; //Da problema tambem ao recebr o do speedsensor que envio a msg de interesse para um destinatário, ele zera e apaga o destino
+            // AQUI É O PROBLEMA BIBINHO:
+            response_packet.receiver_port = 0; //Da problema ao receber o do speedsensor que foi quem enviou a msg de interesse para um destinatário, ele zera e apaga o destino
             for (int i = 0; i < 6; ++i) {
                 response_packet.sender_mac[i] = addr.bytes[i];
             }
-            //--- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
+            // --- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
             // std::cout << "[Gateway] MENSAGEM LOCAL -> EXTERNA. Preparando para enviar:" << std::endl;
             // print(&response_packet);
 
 
             this->_communicator->send(&response_packet, sizeof(response_packet));
         }
-
         else {
             MessagePacket response_packet;
             memcpy(&response_packet, packet, sizeof(MessagePacket));
