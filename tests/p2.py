@@ -8,7 +8,6 @@ pattern = re.compile(r".*Timestamp: (\d+)")
 
 # store all delays
 delays = {
-    'SpeedSensor → Brake': [],
     'AccelerationSensor → Acelerador': []
 }
 
@@ -17,20 +16,11 @@ for file in log_files:
 
     with open(file) as f:
         for line in f:
-            if "SpeedSensor" in line:
-                match = pattern.search(line)
-                if match:
-                    timestamps['SpeedSensor'] = int(match.group(1))
-            elif "AccelerationSensor" in line:
+            if "AccelerationSensor" in line:
                 match = pattern.search(line)
                 if match:
                     timestamps['AccelerationSensor'] = int(match.group(1))
-            elif "Brake" in line:
-                match = pattern.search(line)
-                if match and timestamps['SpeedSensor'] is not None:
-                    diff = int(match.group(1)) - timestamps['SpeedSensor']
-                    delays['SpeedSensor → Brake'].append(diff)
-                    timestamps['SpeedSensor'] = None
+
             elif "Acelerador" in line:
                 match = pattern.search(line)
                 if match and timestamps['AccelerationSensor'] is not None:

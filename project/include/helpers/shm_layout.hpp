@@ -17,7 +17,7 @@ constexpr int MAX_COMPONENTS = 32;
 
 // The total number of data buffers in the shared "warehouse".
 // This is the maximum number of "in-flight" messages in the system.
-constexpr int SHM_BUFFER_POOL_SIZE = 256;
+constexpr int SHM_BUFFER_POOL_SIZE = 32000;
 
 // The capacity of each individual mailbox (how many notifications it can hold).
 constexpr int MAILBOX_CAPACITY = 64;
@@ -404,7 +404,6 @@ struct SharedMemoryLayout {
         // Decrementa e, se o valor anterior era 1 (agora é 0), liberta o buffer.
         if (this->buffer_pool[pos].ref_count.fetch_sub(1) == 1) {
             pthread_mutex_lock(&this->free_list_mutex);
-
             this->free_list_indices[this->free_list_head] = pos;
             this->free_list_head = (this->free_list_head + 1) % SHM_BUFFER_POOL_SIZE;
 
@@ -448,6 +447,7 @@ struct SharedMemoryLayout {
             interested[total_interested] = this->subscription_space.consumers[data_type][i];
             total_interested++;
             };
+
 
         // [CRITICAL REGION] Announces its done reading
         pthread_mutex_lock(&subscription_space.reader_mutex[data_type]);

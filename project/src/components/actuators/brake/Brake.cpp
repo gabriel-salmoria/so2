@@ -1,5 +1,6 @@
 #include "Brake.hpp"
 #include "helpers/packets.hpp"
+#include "analyze_time.hpp"
 
 #include <iostream>
 #include <chrono>
@@ -31,7 +32,7 @@ void Brake::initialize() {
     interest_packet.sender_port = _port;
     interest_packet.receiver_port = 1;
     interest_packet.data_type = SPEED_INTEREST;
-    interest_packet.data.f = 2'000'000.0f;
+    interest_packet.data.f = 90'000.0f;
 
     this->_communicator->send(&interest_packet, sizeof(interest_packet));
 
@@ -50,7 +51,7 @@ void Brake::process() {
         // Simula o atuador ajustando seu estado para o alvo
         if (current_state > target_state) current_state -= 0.5f;
 
-        std::cout << "[" << _port << "] Brake: Estado Atual=" << current_state
+        std::cout << "[" << (int)_port << "] Brake: Estado Atual=" << current_state
                   << "%, Alvo=" << target_state << "%" << std::endl;
         std::this_thread::sleep_for(std::chrono::milliseconds(3'000));
     }
@@ -69,14 +70,11 @@ void Brake::handleMessage(const Message& msg_placeholder) {
         long long timestamp = now_us();
 
         auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
-        if (packet->data.f == 10){
-            // Ta chegando a msg de resposta por pub no tipo de interesse e não pq ta vindo no meu port, pois eu zero o port no gateway
-            std::cout << "[" << (int)_port << "] Brake: Mensagem de Resposta recebida: " << packet->data.f << "Meu port: " << (int)_port << " Port que chegou no receiver_port: " << (int)packet->receiver_port;
-            std::cout << " Timestamp: " << timestamp << std::endl;
-        }
-        else {
-            std::cout << "[" << _port << "] Brake: Novo alvo recebido: " << packet->data.f << "%"
-            " Timestamp: " << timestamp << std::endl;
+
+        analyze_packet_timing(packet->sender_mac, timestamp);
+
+        if (packet->data.f > 99) {
+            std::cout << "[" << (int)_port << "] Brake: Novo alvo recebido: " << packet->data.f << "% Timestamp: " << timestamp << "\n";
         }
 
 

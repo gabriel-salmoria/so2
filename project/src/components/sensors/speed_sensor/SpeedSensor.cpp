@@ -15,7 +15,6 @@ void SpeedSensor::initialize() {
     _running = true;
     calibrate();
     sem_init(&listener_semaphore, 0, 0);
-    _process_thread = std::thread(&SpeedSensor::process, this);
     _interest_receiver = std::thread(&SpeedSensor::interestReceiver, this);
     _interest_sender = std::thread(&SpeedSensor::interestSender, this);
 }
@@ -25,6 +24,7 @@ void SpeedSensor::shutdown() {
     if (_process_thread.joinable()) _process_thread.join();
 }
 
+// NOT BEING USED ANYMORE.
 void SpeedSensor::process() {
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     while (_running) {
@@ -101,8 +101,8 @@ void SpeedSensor::interestSender(){
         this->_communicator->send(&response_packet, sizeof(response_packet));
         long long timestamp = now_us();
 
-        std::cout << "[" << _port << "] SpeedSensor: Mensagem de Resposta enviada! " << current_speed << " km/h."
-        << " Timestamp: " << timestamp << std::endl;
+        if (current_speed > 99) std::cout << "[" << _port << "] SpeedSensor: Mensagem de Resposta enviada! " << current_speed << " km/h."
+        << " Timestamp: " << timestamp << "\n";
 
         std::this_thread::sleep_for(std::chrono::microseconds(static_cast<long long>(period)));
 
