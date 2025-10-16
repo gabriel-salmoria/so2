@@ -69,8 +69,9 @@ void Brake::handleMessage(const Message& msg_placeholder) {
         long long timestamp = now_us();
 
         auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
-        if (packet->data.f == 10.0){
-            std::cout << "[" << _port << "] Brake: Mensagem de Resposta recebida: " << packet->data.f;
+        if (packet->data.f == 10){
+            // Ta chegando a msg de resposta por pub no tipo de interesse e não pq ta vindo no meu port, pois eu zero o port no gateway
+            std::cout << "[" << (int)_port << "] Brake: Mensagem de Resposta recebida: " << packet->data.f << "Meu port: " << (int)_port << " Port que chegou no receiver_port: " << (int)packet->receiver_port;
             std::cout << " Timestamp: " << timestamp << std::endl;
         }
         else {

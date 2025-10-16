@@ -91,7 +91,7 @@ void TimeSensor::RTTReceiver() {
 
             for (int i = 0; i < 6; ++i) {
                 reply_packet.sender_mac[i] = 0;
-                reply_packet.receiver_mac[i] = 0; //antes era 0xFF
+                reply_packet.receiver_mac[i] = 0xFF; //antes era 0xFF
             }
 
             reply_packet.sender_port = _port;

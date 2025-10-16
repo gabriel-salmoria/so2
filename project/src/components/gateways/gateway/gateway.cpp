@@ -68,8 +68,9 @@ void Gateway::process() {
             MessagePacket response_packet;
             memcpy(&response_packet, packet, sizeof(MessagePacket));
 
+            // na teoria deveria retirar essa linhas pois não posso zerar o port, mas da erro legal se tiro 
+            response_packet.receiver_port = 0; //Da problema tambem ao recebr o do speedsensor que envio a msg de interesse para um destinatário, ele zera e apaga o destino
             for (int i = 0; i < 6; ++i) {
-                response_packet.receiver_port = 0; 
                 response_packet.sender_mac[i] = addr.bytes[i];
             }
             //--- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
@@ -84,10 +85,10 @@ void Gateway::process() {
             MessagePacket response_packet;
             memcpy(&response_packet, packet, sizeof(MessagePacket));
 
-            response_packet.receiver_port = 0;
+            // response_packet.receiver_port = 0; outro que da problema zerar pois zero o port que desejava enviar
             for (int i = 0; i < 6; i++) {
-                response_packet.sender_mac[i] = 0; //Mudar isso junto com o if de escolha de nic no rt_csvp é o que faz quebrar
-                // response_packet.receiver_mac[i] = 0;
+                // response_packet.sender_mac[i] = 0; //Mudar isso junto com o if de escolha de nic no rt_csvp é o que faz quebrar
+                response_packet.receiver_mac[i] = 0;
             }
             // --- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
             // std::cout << "[Gateway] MENSAGEM EXTERNA -> LOCAL Preparando para enviar:" << std::endl;

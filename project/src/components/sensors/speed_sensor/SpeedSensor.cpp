@@ -57,7 +57,7 @@ void SpeedSensor::process() {
 void SpeedSensor::interest_listener_loop() {
     _communicator->subscribe(COMMAND_SUBSCRIBE, SPEED_INTEREST);
 
-    while (_running) {
+    while (_running)  {
         Message received_msg;
         received_msg.resize(sizeof(MessagePacket));
 
@@ -76,11 +76,11 @@ void SpeedSensor::interest_listener_loop() {
         printf("[%u] SpeedSensor: MAC de interesse recebido: %02x:%02x:%02x:%02x:%02x:%02x\n",
                _port, requester_mac[0], requester_mac[1], requester_mac[2], requester_mac[3], requester_mac[4], requester_mac[5]);
 
-        std::cout << "[" << _port << "] SpeedSensor: Recebeu INTERESSE da porta " << (int)requester_port
+        std::cout << "[" << (int)_port << "] SpeedSensor: Recebeu INTERESSE da porta " << (int)requester_port
                   << ". Período: " << period_us << "us. Iniciando resposta UNICAST." << std::endl;
 
         std::thread response_thread([this, requester_port,requester_mac, period_us]() {
-            while (this->_running) {
+            while (this->_running) { //Trocar aqui pelo tempo do periodo
                 float current_speed = 10.0; //this->read();
                 MessagePacket response_packet;
 

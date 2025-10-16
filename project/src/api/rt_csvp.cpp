@@ -38,7 +38,7 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
     // if (msg->sender_mac[0]) target_nic = _raw_socket_nic;
     // else target_nic = _shm_nic;
 
-    // Novo e não funfa!
+    // Novo
     if (msg->receiver_mac[0] != 0 && _raw_socket_nic) target_nic = _raw_socket_nic;
     else target_nic = _shm_nic;
 
