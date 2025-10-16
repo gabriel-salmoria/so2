@@ -22,7 +22,7 @@ void Brake::initialize() {
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
     std::cout << "[" << _port << "] Brake: Enviando mensagem de INTERESSE por velocidade." << std::endl;
-    MessagePacket interest_packet;   
+    MessagePacket interest_packet;
 
     for (int i = 0; i < 6; i++) {
         interest_packet.sender_mac[i] = 0;
@@ -30,8 +30,8 @@ void Brake::initialize() {
     }
     interest_packet.sender_port = _port;
     interest_packet.receiver_port = 1;
-    interest_packet.data_type = SPEED_INTEREST; 
-    interest_packet.data.f = 200000.0f;  
+    interest_packet.data_type = SPEED_INTEREST;
+    interest_packet.data.f = 2'000'000.0f;
 
     this->_communicator->send(&interest_packet, sizeof(interest_packet));
 

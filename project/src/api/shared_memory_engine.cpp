@@ -127,7 +127,7 @@ int SharedMemoryEngine::send(Buffer buf) {
     MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload+sizeof(Header)+2);
 
     // send to gateway
-    if (msg->receiver_mac[0] != 0){
+    if (msg->receiver_mac[0] != 0 || msg->receiver_mac[1] != 0){
         Port gateway_port = 1;
         _shm_layout->send_to(buffer_index, gateway_port);
     }

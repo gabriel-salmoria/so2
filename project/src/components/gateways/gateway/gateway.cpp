@@ -64,21 +64,21 @@ void Gateway::process() {
 
 
         // send to other vms
-        if (packet->sender_mac[0] == 0) {
+        if (packet->sender_mac[0] == 0 and packet->sender_mac[1] == 0) {
             MessagePacket response_packet;
             memcpy(&response_packet, packet, sizeof(MessagePacket));
 
-            std::cout << "receiver port before zeroing: " << (int)response_packet.receiver_port << std::endl;
-            // na teoria deveria retirar essa linhas pois não posso zerar o port, mas da erro legal se tiro 
             // AQUI É O PROBLEMA BIBINHO:
-            response_packet.receiver_port = 0; //Da problema ao receber o do speedsensor que foi quem enviou a msg de interesse para um destinatário, ele zera e apaga o destino
+            if (packet->receiver_port != 1) {
+                response_packet.receiver_port = packet->receiver_port;
+            } else {
+                response_packet.receiver_port = 0;
+            }
+
             for (int i = 0; i < 6; ++i) {
                 response_packet.sender_mac[i] = addr.bytes[i];
+                response_packet.receiver_mac[i] = packet->receiver_mac[i];
             }
-            // --- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
-            // std::cout << "[Gateway] MENSAGEM LOCAL -> EXTERNA. Preparando para enviar:" << std::endl;
-            // print(&response_packet);
-
 
             this->_communicator->send(&response_packet, sizeof(response_packet));
         }
@@ -86,14 +86,10 @@ void Gateway::process() {
             MessagePacket response_packet;
             memcpy(&response_packet, packet, sizeof(MessagePacket));
 
-            // response_packet.receiver_port = 0; outro que da problema zerar pois zero o port que desejava enviar
             for (int i = 0; i < 6; i++) {
-                // response_packet.sender_mac[i] = 0; //Mudar isso junto com o if de escolha de nic no rt_csvp é o que faz quebrar
                 response_packet.receiver_mac[i] = 0;
             }
-            // --- DEBUG PRINT: VERIFICAR O PACOTE ANTES DE ENVIAR PARA OUTRAS VMS ---
-            // std::cout << "[Gateway] MENSAGEM EXTERNA -> LOCAL Preparando para enviar:" << std::endl;
-            // print(&response_packet);
+
             this->_communicator->send(&response_packet, sizeof(response_packet));
         }
     }

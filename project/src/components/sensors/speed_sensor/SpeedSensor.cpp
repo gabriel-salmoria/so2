@@ -14,14 +14,15 @@ SpeedSensor::~SpeedSensor() {
 void SpeedSensor::initialize() {
     _running = true;
     calibrate();
+    sem_init(&listener_semaphore, 0, 0);
     _process_thread = std::thread(&SpeedSensor::process, this);
-    _interest_listener_thread = std::thread(&SpeedSensor::interest_listener_loop, this);
+    _interest_receiver = std::thread(&SpeedSensor::interestReceiver, this);
+    _interest_sender = std::thread(&SpeedSensor::interestSender, this);
 }
 
 void SpeedSensor::shutdown() {
     _running = false;
     if (_process_thread.joinable()) _process_thread.join();
-    if (_interest_listener_thread.joinable()) _interest_listener_thread.join();
 }
 
 void SpeedSensor::process() {
@@ -54,7 +55,7 @@ void SpeedSensor::process() {
     }
 }
 
-void SpeedSensor::interest_listener_loop() {
+void SpeedSensor::interestReceiver() {
     _communicator->subscribe(COMMAND_SUBSCRIBE, SPEED_INTEREST);
 
     while (_running)  {
@@ -67,52 +68,51 @@ void SpeedSensor::interest_listener_loop() {
 
         auto* interest_packet = reinterpret_cast<MessagePacket*>(received_msg.data());
 
-        Port requester_port = interest_packet->sender_port;
-        uint8_t requester_mac[6];
+        requester_port = interest_packet->sender_port;
         memcpy(requester_mac, interest_packet->sender_mac, 6);
-        float period_us = interest_packet->data.f;
 
-       // --- DEBUG PRINT 1: Verificar o MAC recebido ---
-        printf("[%u] SpeedSensor: MAC de interesse recebido: %02x:%02x:%02x:%02x:%02x:%02x\n",
-               _port, requester_mac[0], requester_mac[1], requester_mac[2], requester_mac[3], requester_mac[4], requester_mac[5]);
+        period = interest_packet->data.f;
 
         std::cout << "[" << (int)_port << "] SpeedSensor: Recebeu INTERESSE da porta " << (int)requester_port
-                  << ". Período: " << period_us << "us. Iniciando resposta UNICAST." << std::endl;
+                  << ". Período: " << period << "us. Iniciando resposta UNICAST." << std::endl;
 
-        std::thread response_thread([this, requester_port,requester_mac, period_us]() {
-            while (this->_running) { //Trocar aqui pelo tempo do periodo
-                float current_speed = 10.0; //this->read();
-                MessagePacket response_packet;
+        sem_post(&listener_semaphore);
+    }
+}
 
-                for (int i = 0; i < 6; i++) {
-                    response_packet.sender_mac[i] = 0; 
-                    response_packet.receiver_mac[i] = 0;
-                }
-                response_packet.sender_port = this->_port;
-                response_packet.receiver_port = requester_port; 
-                memcpy(response_packet.receiver_mac, requester_mac, 6);
-                response_packet.data_type = SPEED_INFO;
-                response_packet.data.f = current_speed;
-                
-                // --- DEBUG PRINT 2: Verificar o MAC que será enviado na resposta ---
-                printf("[%u] SpeedSensor: Configurando MAC de destino para a resposta: %02x:%02x:%02x:%02x:%02x:%02x\n",
-                       _port, response_packet.receiver_mac[0], response_packet.receiver_mac[1], response_packet.receiver_mac[2], response_packet.receiver_mac[3], response_packet.receiver_mac[4], response_packet.receiver_mac[5]);
+void SpeedSensor::interestSender(){
 
+    sem_wait(&listener_semaphore);
 
-                this->_communicator->send(&response_packet, sizeof(response_packet));
-                long long timestamp = now_us();
-                std::cout << "[" << _port << "] SpeedSensor: Mensagem de Resposta enviada! " << current_speed << " km/h."
-                << " Timestamp: " << timestamp << std::endl;
-                std::this_thread::sleep_for(std::chrono::microseconds(static_cast<long long>(period_us)));
-            }
-        });
-        response_thread.detach();
+    while (this->_running) {
+        float current_speed = read();
+        MessagePacket response_packet;
+
+        for (int i = 0; i < 6; i++) {
+            response_packet.sender_mac[i] = 0;
+            response_packet.receiver_mac[i] = requester_mac[i];
+        }
+
+        response_packet.sender_port = this->_port;
+
+        response_packet.data_type = SPEED_INFO;
+        response_packet.data.f = current_speed;
+
+        this->_communicator->send(&response_packet, sizeof(response_packet));
+        long long timestamp = now_us();
+
+        std::cout << "[" << _port << "] SpeedSensor: Mensagem de Resposta enviada! " << current_speed << " km/h."
+        << " Timestamp: " << timestamp << std::endl;
+
+        std::this_thread::sleep_for(std::chrono::microseconds(static_cast<long long>(period)));
+
     }
 }
 
 void SpeedSensor::handleMessage(const Message& msg) {
     // Sensores geralmente não processam mensagens recebidas
 }
+
 
 float SpeedSensor::read() {
     std::random_device rd;
