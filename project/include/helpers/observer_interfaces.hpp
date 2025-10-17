@@ -1,5 +1,5 @@
-#ifndef CONCURRENT_OBSERVER_H
-#define CONCURRENT_OBSERVER_H
+#pragma once
+
 
 #include <set>
 #include <queue>
@@ -145,4 +145,3 @@ private:
     Condition _rank;
 };
 
-#endif // CONCURRENT_OBSERVER_H

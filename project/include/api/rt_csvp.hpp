@@ -1,5 +1,5 @@
-#ifndef RT_CSVP_HPP
-#define RT_CSVP_HPP
+#pragma once
+
 
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
@@ -27,4 +27,3 @@ private:
     NIC* _raw_socket_nic;
 };
 
-#endif // RT_CSVP_HPP

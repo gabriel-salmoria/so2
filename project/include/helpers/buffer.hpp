@@ -1,5 +1,5 @@
-#ifndef BUFFER_HPP
-#define BUFFER_HPP
+#pragma once
+
 
 #include <cstddef> // For size_t
 
@@ -43,4 +43,3 @@ private:
     size_t _capacity;   // The total size of the allocated memory block
 };
 
-#endif // BUFFER_HPP

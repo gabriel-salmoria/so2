@@ -1,5 +1,5 @@
-#ifndef ETHERNET_HPP
-#define ETHERNET_HPP
+#pragma once
+
 
 #include <cstdint>
 #include <string>
@@ -59,5 +59,3 @@ public:
     static const Address BROADCAST;
 };
 
-// Perguntar sobre aquilo de inverter bytes
-#endif

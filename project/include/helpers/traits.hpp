@@ -1,6 +1,6 @@
 // In Traits.hpp
-#ifndef TRAITS_HPP
-#define TRAITS_HPP
+#pragma once
+
 
 #include <chrono>
 #include "ethernet.hpp"
@@ -39,4 +39,3 @@ struct Traits<Communicator<T>> {
     static constexpr std::chrono::milliseconds RECEIVE_TIMEOUT{200}; // 200ms
 };
 
-#endif // TRAITS_HPP

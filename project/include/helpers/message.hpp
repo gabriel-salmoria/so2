@@ -1,5 +1,5 @@
-#ifndef MESSAGE_HPP
-#define MESSAGE_HPP
+#pragma once
+
 
 #include <vector>   // Required for std::vector, which manages the message's data buffer.
 #include <cstdint>  // Required for fixed-width types like uint8_t.
@@ -52,4 +52,3 @@ private:
     std::vector<uint8_t> _data;
 };
 
-#endif // MESSAGE_HPP

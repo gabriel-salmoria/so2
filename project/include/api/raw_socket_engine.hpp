@@ -1,7 +1,6 @@
 // Salve como: project/include/api/raw_socket_engine.hpp
 
-#ifndef RAW_SOCKET_ENGINE_HPP
-#define RAW_SOCKET_ENGINE_HPP
+#pragma once
 
 #include "engine.hpp"
 #include "helpers/ethernet_buffer.hpp"
@@ -50,4 +49,3 @@ private:
     std::mutex _pool_mutex;
 };
 
-#endif // RAW_SOCKET_ENGINE_HPP

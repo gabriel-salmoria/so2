@@ -1,5 +1,5 @@
-#ifndef NIC_HPP
-#define NIC_HPP
+#pragma once
+
 
 #include <thread>
 
@@ -77,4 +77,3 @@ private:
     // Address get_self_mac_address(const char* interface_name);
 };
 
-#endif // NIC_HPP

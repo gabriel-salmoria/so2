@@ -1,5 +1,3 @@
-#ifndef SOCKET_ENGINE_HPP
-#define SOCKET_ENGINE_HPP
 
 #include "helpers/ethernet.hpp"
 #include "helpers/abstract_buffer.hpp"
@@ -27,4 +25,4 @@ public:
 };
 
 
-#endif
+

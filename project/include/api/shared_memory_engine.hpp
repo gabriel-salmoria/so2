@@ -1,5 +1,5 @@
-#ifndef SHARED_MEMORY_ENGINE_HPP
-#define SHARED_MEMORY_ENGINE_HPP
+#pragma once
+
 
 #include "engine.hpp"
 #include "helpers/shm_layout.hpp"
@@ -27,4 +27,3 @@ private:
     Port _my_port;
 };
 
-#endif // SHARED_MEMORY_ENGINE_HPP

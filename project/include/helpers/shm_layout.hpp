@@ -71,10 +71,10 @@ struct ConsumerMailbox {
     sem_t messages_available;
 
     // `head`: Where the Gateway writes the next index. Modified only by the Gateway.
-    BufferPos head;
+    std::atomic<BufferPos> head;
 
     // `tail`: Where the Consumer reads the next index. Modified only by the Consumer.
-    BufferPos tail;
+    std::atomic<BufferPos> tail;
 
     // The queue itself, which contains the indices to the buffer_pool.
     BufferPos buffer_indices[MAILBOX_CAPACITY];

@@ -1,5 +1,4 @@
-#ifndef COMMUNICATOR_HPP
-#define COMMUNICATOR_HPP
+#pragma once
 
 #include <iostream>
 #include <memory>
@@ -156,4 +155,3 @@ bool Communicator<Channel>::subscribe(commandType com, DataType data) {
     return _shm_engine->subscribe(com, data);
 }
 
-#endif // COMMUNICATOR_HPP

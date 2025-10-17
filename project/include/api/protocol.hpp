@@ -1,5 +1,4 @@
-#ifndef PROTOCOL_HPP
-#define PROTOCOL_HPP
+#pragma once
 
 #include <arpa/inet.h>
 
@@ -117,4 +116,3 @@ private:
     }
 };
 
-#endif // PROTOCOL_HPP
