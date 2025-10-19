@@ -27,7 +27,7 @@ void Brake::initialize() {
 
     for (int i = 0; i < 6; i++) {
         interest_packet.sender_mac[i] = 0;
-        interest_packet.receiver_mac[i] = 0;
+        interest_packet.receiver_mac[i] = 0xff;
     }
     interest_packet.sender_port = _port;
     interest_packet.receiver_port = 1;

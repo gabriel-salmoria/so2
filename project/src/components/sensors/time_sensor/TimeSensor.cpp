@@ -45,8 +45,7 @@ void TimeSensor::RTTSender() {
 
         for (int i = 0; i < 6; i++) {
             packet.sender_mac[i] = 0;
-            packet.receiver_mac[i] = 0xFF; //Antes era 0, pois no nosso protocolo não importava. 
-                                           // Mas para conseguir broadcast agr precisa ser assim
+            packet.receiver_mac[i] = 0xFF;
         }
 
         packet.sender_port = _port;
@@ -92,7 +91,7 @@ void TimeSensor::RTTReceiver() {
 
             for (int i = 0; i < 6; ++i) {
                 reply_packet.sender_mac[i] = 0;
-                reply_packet.receiver_mac[i] = 0xFF; 
+                reply_packet.receiver_mac[i] = 0xFF;
             }
 
             reply_packet.sender_port = _port;

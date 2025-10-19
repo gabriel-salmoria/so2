@@ -5,6 +5,23 @@
 #include <thread>
 #include <vector>
 
+struct SpeedInterest {
+    Port requester_port;
+    uint8_t requester_mac[6];
+    int period;
+    long long last_msg_time = 0;
+
+    bool operator==(const SpeedInterest& other) const {
+        if (requester_port != other.requester_port)
+            return false;
+        for (int i = 0; i < 6; ++i) {
+            if (requester_mac[i] != other.requester_mac[i])
+                return false;
+        }
+        return true;
+    }
+};
+
 class SpeedSensor : public Sensor<RT_CSVP> {
 public:
     SpeedSensor(Communicator<RT_CSVP>* comm);
@@ -31,7 +48,6 @@ private:
 
     sem_t listener_semaphore;
 
-    Port requester_port;
-    uint8_t requester_mac[6];
-    float period = 0;
+    std::vector<SpeedInterest> interested;
+    std::mutex interest_mutex;
 };

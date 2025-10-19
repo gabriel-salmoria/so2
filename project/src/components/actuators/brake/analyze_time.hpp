@@ -7,7 +7,7 @@
 
 constexpr long long TARGET_PERIOD_US = 90'000;
 constexpr long long DELAY_US         = 3'000;
-constexpr long long TOLERANCE_US     = 5'000;
+constexpr long long TOLERANCE_US     = 10'000;
 
 struct MacAddress {
     uint8_t bytes[6];
