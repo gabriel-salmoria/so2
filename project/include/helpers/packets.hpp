@@ -9,6 +9,8 @@ const DataType RTT_INFO                 = 3;
 const DataType ACCELERATION_INTEREST    = 4;
 const DataType SPEED_INTEREST           = 5;
 
+const long long PERIOD_VMS_US = 90'000;
+const long long PERIOD_SHM_US = 9'000;
 
 // union to make the data be flexible. if needed, we can change later.
 // this is the best way to define a variable number of types in C/C++

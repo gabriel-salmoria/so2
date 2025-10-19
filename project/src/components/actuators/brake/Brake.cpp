@@ -25,6 +25,7 @@ void Brake::initialize() {
     std::cout << "[" << _port << "] Brake: Enviando mensagem de INTERESSE por velocidade." << std::endl;
     MessagePacket interest_packet;
 
+    // send to other VMS
     for (int i = 0; i < 6; i++) {
         interest_packet.sender_mac[i] = 0;
         interest_packet.receiver_mac[i] = 0xff;
@@ -32,7 +33,21 @@ void Brake::initialize() {
     interest_packet.sender_port = _port;
     interest_packet.receiver_port = 1;
     interest_packet.data_type = SPEED_INTEREST;
-    interest_packet.data.f = 90'000.0f;
+    interest_packet.data.f = PERIOD_VMS_US;
+
+    this->_communicator->send(&interest_packet, sizeof(interest_packet));
+
+
+    // send to SHM
+    for (int i = 0; i < 6; i++) {
+        interest_packet.sender_mac[i] = 0;
+        interest_packet.receiver_mac[i] = 0;
+    }
+    interest_packet.sender_port = _port;
+    interest_packet.receiver_port = 0;
+    interest_packet.data_type = SPEED_INTEREST;
+    interest_packet.data.f = PERIOD_SHM_US;
+
 
     this->_communicator->send(&interest_packet, sizeof(interest_packet));
 
@@ -71,7 +86,11 @@ void Brake::handleMessage(const Message& msg_placeholder) {
 
         auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
 
-        analyze_packet_timing(packet->sender_mac, timestamp);
+        long long period;
+        if (packet->sender_mac[0] and packet->sender_mac[1]) period = PERIOD_VMS_US;
+        else period = PERIOD_SHM_US;
+
+        analyze_packet_timing(packet->sender_mac, timestamp, period);
 
         if (packet->data.f > 99) {
             std::cout << "[" << (int)_port << "] Brake: Novo alvo recebido: " << packet->data.f << "% Timestamp: " << timestamp << "\n";

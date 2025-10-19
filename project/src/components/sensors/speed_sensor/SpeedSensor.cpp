@@ -125,12 +125,7 @@ void SpeedSensor::interestSender(){
                 }
                 this->_communicator->send(&response_packet, sizeof(response_packet));
                 interested[i].last_msg_time = now;
-            } else {
-                std::cout << "[" << _port << "] SpeedSensor: NAO ENVIANDO para a porta "
-                          << (int)interested[i].requester_port << " tempo atual: " << now << std::endl;
-
             }
-
             min_time = std::min(min_time, static_cast<int>(interested[i].last_msg_time + interested[i].period - now));
         }
         interest_mutex.unlock();

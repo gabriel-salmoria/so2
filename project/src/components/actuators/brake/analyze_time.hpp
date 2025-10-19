@@ -5,9 +5,6 @@
 #include <cstdint>
 #include <cstring>
 
-constexpr long long TARGET_PERIOD_US = 90'000;
-constexpr long long DELAY_US         = 3'000;
-constexpr long long TOLERANCE_US     = 10'000;
 
 struct MacAddress {
     uint8_t bytes[6];
@@ -24,7 +21,7 @@ struct MacStats {
     int incorrect = 0;
 };
 
-void analyze_packet_timing(const uint8_t mac[6], long long timestamp) {
+void analyze_packet_timing(const uint8_t mac[6], long long timestamp, long long period) {
     static std::map<MacAddress, MacStats> mac_stats;
     static int total_packets = 0;
 
@@ -34,7 +31,7 @@ void analyze_packet_timing(const uint8_t mac[6], long long timestamp) {
     auto& stats = mac_stats[mac_addr];
     if (stats.last_timestamp != 0) {
         long long interval = timestamp - stats.last_timestamp;
-        if (std::abs(interval - TARGET_PERIOD_US - DELAY_US) <= TOLERANCE_US) {
+        if (std::abs(interval - period) <= period*0.15) {
             stats.correct++;
         } else {
             stats.incorrect++;
