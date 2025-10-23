@@ -6,7 +6,7 @@
 
 // RT_CSVP is the concrete implementation of the Protocol template.
 // It inherits from Protocol<NIC>, specifying that it will use our NIC class.
-class RT_CSVP : public Protocol<NIC> {
+class RT_CSVP : public Protocol<NIC, RT_CSVP> {
 public:
     RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic = nullptr);
 
@@ -20,6 +20,12 @@ public:
 
     // Frees a buffer using the appropriate NIC.
     void free(Buffer buf, Address to);
+
+    bool process_internally(Buffer buf) {
+        std::cout << "[RT_CSVP] process_internally called, but no internal processing defined." << std::endl;
+        (void)buf;    // Unused
+        return false; // "Packet not handled, pass it up."
+    }
 
 private:
     // Pointers to the interfaces this protocol will manage.

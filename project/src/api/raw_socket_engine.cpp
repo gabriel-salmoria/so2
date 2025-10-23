@@ -204,6 +204,7 @@ int RawSocketEngine::send(Buffer buf) {
         perror("[RawSocketEngine] Erro ao enviar pacote");
         return -1;
     } else {
+        std::cout << "[RawSocketEngine] PACOTE ENVIADO PELA REDE." << std::endl;
         return bytes_sent;
     }
 }

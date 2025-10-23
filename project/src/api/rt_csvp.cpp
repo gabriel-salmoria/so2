@@ -10,7 +10,7 @@
 
 // The constructor now accepts two NICs and attaches itself as an observer to both.
 RT_CSVP::RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic)
-    : Protocol<NIC>(shm_nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER), // Call base constructor with primary NIC
+    : Protocol<NIC, RT_CSVP>(shm_nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER), // Call base constructor with primary NIC
       _shm_nic(shm_nic),
       _raw_socket_nic(raw_socket_nic)
 {

@@ -6,9 +6,9 @@
 
 // SPTP is the concrete implementation of the Protocol template.
 // It inherits from Protocol<NIC>, specifying that it will use our NIC class.
-class SPTP : public Protocol<NIC> {
+class SPTP : public Protocol<NIC, SPTP> {
 public:
-    SPTP(NIC* shm_nic, NIC* raw_socket_nic = nullptr);
+    SPTP(NIC* raw_socket_nic);
 
     // --- Implementation of Pure Virtual Methods from Protocol Class ---
 
@@ -21,9 +21,12 @@ public:
     // Frees a buffer using the appropriate NIC.
     void free(Buffer buf, Address to);
 
+    bool process_internally(Buffer buf);
+
+    void sync_clock();
+
 private:
     // Pointers to the interfaces this protocol will manage.
-    NIC* _shm_nic;
     NIC* _raw_socket_nic;
 };
 

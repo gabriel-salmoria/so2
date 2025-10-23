@@ -13,6 +13,7 @@ using commandType = uint32_t;
 // Forward declare the NIC class
 class NIC;
 class RT_CSVP;
+class SPTP;
 template<typename T> // <-- Add forward declaration for Communicator template
 class Communicator;
 
@@ -31,6 +32,11 @@ struct Traits<RT_CSVP> {
     // Define o número de protocolo Ethernet que a NIC deve escutar
     static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::RT_CSVP;
     static const unsigned int MTU = 1500;
+};
+
+template<>
+struct Traits<SPTP> {
+    static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::SPTP;
 };
 
 // Specialization for Communicator

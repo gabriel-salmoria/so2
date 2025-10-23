@@ -11,7 +11,7 @@
 #include "api/engine.hpp"
 
 // Forward-declare o template do Protocolo para quebrar dependências circulares de includes
-template <typename T>
+template <typename T, typename U>
 class Protocol;
 
 // Herda de Ethernet (para definições), Concurrent_Observed (para ser um "publisher")

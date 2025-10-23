@@ -4,7 +4,7 @@
 #include "helpers/ethernet_buffer.hpp"
 #include "api/shared_memory_engine.hpp"
 #include "api/raw_socket_engine.hpp"
-
+#include "helpers/packets.hpp"
 
 // --- Construtor e Destrutor ---
 
@@ -53,6 +53,27 @@ void NIC::receive_thread_loop() {
             // 4. Inspeciona o frame para descobrir o número do protocolo
             Protocol_Number proto = buf->get_ether_type();
 
+            if (_engine == dynamic_cast<RawSocketEngine*>(_engine)) {
+                
+                // Aloca um NOVO buffer para a cópia
+                Buffer sptp_copy = _engine->alloc(Address(), 0, buf->get_payload_size()); 
+                
+                if (sptp_copy) {
+                    // Copia os metadados do buffer original para a cópia
+                    sptp_copy->set_source_mac(buf->get_source_mac());
+                    sptp_copy->set_timestamp(buf->get_timestamp());
+                    sptp_copy->set_ether_type(buf->get_ether_type());
+                    sptp_copy->set_payload_size(buf->get_payload_size());
+
+                    // Copia o payload (Esta é uma operação custosa, mas necessária)
+                    memcpy(sptp_copy->get_payload_ptr(), buf->get_payload_ptr(), buf->get_payload_size());
+
+                    // Envia a CÓPIA para o canal SPTP (0x88B5)
+                    // O SPTP agora é "dono" do buffer 'sptp_copy'.
+                    Observed::notify(Ethernet::SPTP, sptp_copy); 
+                }
+            }
+
             // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
             // Isso chama o método update() da camada de Protocolo.
             bool delivered = Observed::notify(proto, buf);
@@ -61,7 +82,8 @@ void NIC::receive_thread_loop() {
             if (!delivered) {
                 _engine->free(buf);
             }
-        } else {
+        }
+        else {
             // Se o receive falhou ou deu timeout, apenas devolve o buffer para o pool.
             _engine->free(buf);
         }

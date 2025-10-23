@@ -9,43 +9,22 @@
 
 
 // The constructor now accepts two NICs and attaches itself as an observer to both.
-SPTP::SPTP(NIC* shm_nic, NIC* raw_socket_nic)
-    : Protocol<NIC>(shm_nic, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER), // Call base constructor with primary NIC
-      _shm_nic(shm_nic),
+SPTP::SPTP(NIC* raw_socket_nic)
+    : Protocol<NIC, SPTP>(raw_socket_nic, Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER), // Pass raw_socket_nic to base
       _raw_socket_nic(raw_socket_nic)
 {
-    if (!_shm_nic) {
-        throw std::invalid_argument("SPTP: The shared memory NIC cannot be null.");
-    }
-
-    _shm_nic->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
-
-    // The base class constructor already attached us to the shm_nic.
-    // If the raw_socket_nic exists, we must also attach to it.
-    if (_raw_socket_nic) {
-        _raw_socket_nic->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
+    if (!_raw_socket_nic) {
+        // This should not be null, as Communicator checks first.
+        throw std::invalid_argument("SPTP: The raw_socket_nic cannot be null.");
     }
 }
 
 // Implementation of the send method with routing logic
 int SPTP::send(Address& from, Address& to, const void* data, unsigned int size) {
 
-    // Decides which NIC to use based on MAC (if MAC=0, uses shm)
-    NIC* target_nic = nullptr;
-
-    MessagePacket* msg = reinterpret_cast<MessagePacket*>(const_cast<void*>(data));
-    // Antigo:
-    // if (msg->sender_mac[0]) target_nic = _raw_socket_nic;
-    // else target_nic = _shm_nic;
-
-    // Novo
-    if (msg->receiver_mac[0] != 0 && _raw_socket_nic) target_nic = _raw_socket_nic;
-    else target_nic = _shm_nic;
-
-
     // 1. Allocate a buffer from the chosen NIC. The NIC's alloc will handle headers.
     unsigned int packet_size = sizeof(Header) + size;
-    Buffer buf = target_nic->alloc(to.paddr(), Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
+    Buffer buf = _raw_socket_nic->alloc(to.paddr(), Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
     if (!buf) {
         return -1; // Allocation failed
     }
@@ -53,7 +32,7 @@ int SPTP::send(Address& from, Address& to, const void* data, unsigned int size) 
     // 2. Get a pointer to the Ethernet frame's payload area.
     void* payload_ptr = buf->get_payload_ptr();
     if (!payload_ptr) {
-        target_nic->free(buf);
+        _raw_socket_nic->free(buf);
         return -1;
     }
 
@@ -69,11 +48,12 @@ int SPTP::send(Address& from, Address& to, const void* data, unsigned int size) 
     buf->set_payload_size(sizeof(Header) + size);
 
     // 5. Send the complete buffer using the chosen NIC.
-    return target_nic->send(buf);
+    return _raw_socket_nic->send(buf);
 }
 
 // Extracting data from received buffer
 int SPTP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
+    std::cout << "[SPTP] Receive CALLED" << std::endl;
     if (!buf) {
         return -1;
     }
@@ -120,19 +100,36 @@ int SPTP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
 // [TEMP] For freeing, we assume for now that only the SHM NIC needs explicit freeing.
 // This might need refinement if RawSocketEngine also requires it.
 void SPTP::free(Buffer buf, Address addr) {
+    (void)addr; // Address is no longer needed to decide
+    if (buf && _raw_socket_nic) {
+        _raw_socket_nic->free(buf);
+    }
+}
+
+bool SPTP::process_internally(Buffer buf) {
     if (!buf) {
-        return;
+        return false;
     }
 
-    // Decide which NIC to use for freeing based on the address.
-    NIC* target_nic = nullptr;
-    if (addr.paddr() != Ethernet::Address() && _raw_socket_nic) {
-        target_nic = _raw_socket_nic;
-    } else {
-        target_nic = _shm_nic;
+    // Just read timestamp and source MAC for now, sync logic will be here.
+    long long timestamp = buf->get_timestamp();
+    Ethernet::Address src_mac = buf->get_source_mac();
+
+    // I suggest saving the packet to an internal attribute, which will be a CRITICAL REGION
+
+    std::cout << "[SPTP] Timestamp: " << timestamp << ", Source MAC: " << src_mac.to_string() << std::endl;
+
+    //process here
+    sync_clock();
+
+    // Free the buffer after processing
+    if (_raw_socket_nic){
+    _raw_socket_nic->free(buf);
     }
 
-    if (target_nic) {
-        target_nic->free(buf);
-    }
+    return true; // Packet handled, ignore it
+}
+
+void SPTP::sync_clock() {
+    // Placeholder for clock synchronization logic.
 }

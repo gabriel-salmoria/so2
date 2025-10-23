@@ -42,6 +42,11 @@ struct AppPacket {
 } __attribute__((packed));
 
 
+struct TimingPacket {
+    uint8_t sender_mac[6];
+    long long timestamp;
+} __attribute__((packed));
+
 
 // helper function to get current time in microseconds
 inline long long now_us() {

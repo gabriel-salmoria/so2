@@ -122,7 +122,6 @@ int SharedMemoryEngine::send(Buffer buf) {
     // 2. Calcula o índice do buffer a partir do seu ponteiro.
     BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
 
-    // POR QUE DIABOS 2???? 1 NAO FUNCIONA APENAS. NAO ENTENDO.
     // possivelmente seja buffer_ptr+1 e dps header+1, algo assim.
     MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload+sizeof(Header)+2);
 
