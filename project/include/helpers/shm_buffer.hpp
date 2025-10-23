@@ -33,6 +33,9 @@ public:
     Ethernet::Protocol get_ether_type() const override;
     void set_ether_type(Ethernet::Protocol type) override;
 
+    long long get_timestamp() const override;
+    void set_timestamp(long long timestamp) override;
+
     void* get_payload_ptr() override;
     unsigned int get_payload_size() const override;
     void set_payload_size(unsigned int size) override;

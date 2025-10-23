@@ -43,13 +43,23 @@ void ShmBufferWrapper::set_source_mac(const Ethernet::Address& addr) {
 }
 
 Ethernet::Protocol ShmBufferWrapper::get_ether_type() const {
-    // A memória partilhada não tem um EtherType. Devolve 0 ou um valor de protocolo interno.
-    return 0;
+    // Deve retornar o protocolo do dado que estava no buffer, há ser multiplexado pela NIC.
+    return Ethernet::RT_CSVP; // Retorna RT_CSVP como valor fixo.
 }
 
 void ShmBufferWrapper::set_ether_type(Ethernet::Protocol type) {
     // Não faz nada.
     (void)type;
+}
+
+long long ShmBufferWrapper::get_timestamp() const {
+    // A memória partilhada não tem timestamp. Devolve 0.
+    return 0;
+}
+
+void ShmBufferWrapper::set_timestamp(long long timestamp) {
+    // Não faz nada.
+    (void)timestamp;
 }
 
 void* ShmBufferWrapper::get_payload_ptr() {

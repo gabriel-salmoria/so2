@@ -20,8 +20,20 @@ public:
     Ethernet::Address get_source_mac() const override { return _frame.mac_source; }
     void set_source_mac(const Ethernet::Address& addr) override { _frame.mac_source = addr; }
 
-    Ethernet::Protocol get_ether_type() const override { return _frame.protocol; }
+    Ethernet::Protocol get_ether_type() const override { 
+        // Should invert the byte order if necessary
+        if (_frame.protocol == 0xb688) {
+            return Ethernet::RT_CSVP;
+        }
+        else {
+            return Ethernet::SPTP;
+        }   
+    }
+    
     void set_ether_type(Ethernet::Protocol type) override { _frame.protocol = type; }
+
+    long long get_timestamp() const { return _frame.timestamp; }
+    void set_timestamp(long long timestamp) { _frame.timestamp = timestamp; }
 
     // --- Implementação da Interface para o Payload ---
 

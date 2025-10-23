@@ -51,8 +51,7 @@ void NIC::receive_thread_loop() {
 
         if (bytes_read > 0) {
             // 4. Inspeciona o frame para descobrir o número do protocolo
-            //protocol_number proto = buf->get_ether_type();
-            Protocol_Number proto = Ethernet::RT_CSVP;
+            Protocol_Number proto = buf->get_ether_type();
 
             // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
             // Isso chama o método update() da camada de Protocolo.
