@@ -105,7 +105,6 @@ private:
             return;
         }
 
-        std::cout << "[Protocol] update() called for protocol " << std::hex << prot << std::dec << std::endl;
         if (static_cast<DerivedProtocol*>(this)->process_internally(buf)) {
             // The packet was handled (and freed) by the derived class.
             return;

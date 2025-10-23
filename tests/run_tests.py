@@ -4,7 +4,8 @@ import glob
 import os
 
 test_files = sorted(glob.glob("tests/p*.py"))
-titles = {'p1.py': 'Inter-VM messages', 'p2.py': 'Inter-component (Intra-VM) messages', 'p4.py': 'Interest and periodic responses'}
+titles = {'p1.py': 'Inter-VM messages', 'p2.py': 'Inter-component (Intra-VM) messages',
+          'p4.py': 'Interest and periodic responses', 'parse_sptp_logs.py' : 'Checking amount of SPTP packets processed'}
 
 for test in test_files:
     print(f"\n=== {titles[os.path.basename(test)]} results are: ===\n")

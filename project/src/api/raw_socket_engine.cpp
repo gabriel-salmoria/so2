@@ -128,6 +128,7 @@ int RawSocketEngine::receive(Buffer buf) {
         perror("[RawSocketEngine] Erro ao receber dados");
     }
 
+    std::cout << "[RawSocketEngine] PACOTE RECEBIDO DA REDE." << std::endl;
     return bytes_read;
 }
 

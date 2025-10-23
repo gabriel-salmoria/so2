@@ -22,7 +22,6 @@ public:
     void free(Buffer buf, Address to);
 
     bool process_internally(Buffer buf) {
-        std::cout << "[RT_CSVP] process_internally called, but no internal processing defined." << std::endl;
         (void)buf;    // Unused
         return false; // "Packet not handled, pass it up."
     }

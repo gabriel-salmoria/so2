@@ -60,6 +60,7 @@ void NIC::receive_thread_loop() {
                 
                 if (sptp_copy) {
                     // Copia os metadados do buffer original para a cópia
+                    //[TEMP] ACHO QUE SÓ PRECISA DO SOURCE E TIMESTAMP, MAS VE NA HORA DE FZR O SYNC
                     sptp_copy->set_source_mac(buf->get_source_mac());
                     sptp_copy->set_timestamp(buf->get_timestamp());
                     sptp_copy->set_ether_type(buf->get_ether_type());
@@ -74,11 +75,15 @@ void NIC::receive_thread_loop() {
                 }
             }
 
-            // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
-            // Isso chama o método update() da camada de Protocolo.
-            bool delivered = Observed::notify(proto, buf);
+            // Enviamos o buffer original para os verdadeiros interessados
+            bool delivered = false; 
 
-            // Se nenhum observer estava escutando, nós devemos liberar o buffer.
+            if (proto != Ethernet::SPTP) { // Garantimos que o SPTP não receba duas vezes
+                delivered = Observed::notify(proto, buf);
+            } 
+            else {}
+
+            // Se nenhum observer estava escutando ou o destino era o próprio SPTP, nós devemos liberar o buffer original.
             if (!delivered) {
                 _engine->free(buf);
             }
@@ -95,20 +100,8 @@ void NIC::receive_thread_loop() {
 
 // METODO NAO IMPLEMENTADO
 int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
-    /*
-    // Pega um buffer vazio, já informando o destino e o protocolo
-    Buffer buf = this->alloc(dest, prot, size);
-        if (!buf) {
-        std::cerr << "NIC Error: Falha ao alocar buffer para envio." << std::endl;
-        return -1;
+    return -1; // Placeholder
     }
-    memcpy(buf->get_payload_ptr(), data, size);
-    buf->set_payload_size(size);
-
-    return this->send(buf);
-    */  return -1; // Placeholder
-    }
-
 
 // Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
 int NIC::send(Buffer buf) {
