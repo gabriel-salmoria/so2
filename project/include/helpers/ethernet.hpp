@@ -25,13 +25,15 @@ public:
             return memcmp(bytes, other.bytes, 6) == 0;
         }
 
-
-        // --- ADICIONE ESTE MÉTODO ---
         // O operador de desigualdade é simplesmente a negação do de igualdade.
         bool operator!=(const Address& other) const {
             return !(*this == other);
         }
 
+        // Necessária para o std::map do sptp
+        bool operator<(const Address& other) const {
+           return std::memcmp(bytes, other.bytes, 6) < 0;
+    }
 
         // Converte o endereço MAC de 6 bytes para um formato de string imprimível.
         std::string to_string() const {

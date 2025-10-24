@@ -1,8 +1,28 @@
 #pragma once
 
+#include <map>
+#include <array>
+#include <mutex>
+#include <limits>
 
+#include "helpers/traits.hpp"
+#include "helpers/ethernet.hpp"
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
+
+// Struct to hold synchronization data for each peer
+struct SyncData {
+    // A ring buffer to hold recent offset samples
+    std::array<long long, Traits<SPTP>::SHIFT_REGISTER_SIZE> offsets;
+    
+    int sample_count;
+    int current_index;
+
+    SyncData() : sample_count(0), current_index(0) {
+        // Inicialize all offsets to max value
+        offsets.fill(std::numeric_limits<long long>::max());
+    }
+};
 
 // SPTP is the concrete implementation of the Protocol template.
 // It inherits from Protocol<NIC>, specifying that it will use our NIC class.
@@ -28,5 +48,9 @@ public:
 private:
     // Pointers to the interfaces this protocol will manage.
     NIC* _raw_socket_nic;
+    
+    // Structure and mutex for synchronization data
+    std::map<Ethernet::Address, SyncData> _sync_data;
+    std::mutex _sync_data_mutex;
 };
 

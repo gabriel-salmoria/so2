@@ -37,6 +37,7 @@ struct Traits<RT_CSVP> {
 template<>
 struct Traits<SPTP> {
     static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::SPTP;
+    static const int SHIFT_REGISTER_SIZE = 8;
 };
 
 // Specialization for Communicator

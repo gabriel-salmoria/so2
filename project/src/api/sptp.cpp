@@ -107,27 +107,51 @@ void SPTP::free(Buffer buf, Address addr) {
 }
 
 bool SPTP::process_internally(Buffer buf) {
+    // Save time of receive as soon as possible
+    long long t2_receiver_timestamp = now_us();
+
     if (!buf) {
         return false;
     }
 
-    // Just read timestamp and source MAC for now, sync logic will be here.
-    long long timestamp = buf->get_timestamp();
+    // Read incoming timestamp and source MAC
+    long long t1_sender_timestamp = buf->get_timestamp();
     Ethernet::Address src_mac = buf->get_source_mac();
 
-    // I suggest saving the packet to an internal attribute, which will be a CRITICAL REGION
+    // Calculate offset (only offsets are used in delay calculation)
+    long long new_offset = t2_receiver_timestamp - t1_sender_timestamp;
 
-    std::cout << "[SPTP] Timestamp: " << timestamp << ", Source MAC: " << src_mac.to_string() << std::endl;
+    // [CRITICAL REGION] Update synchronization data 
+    // (ONLY CRITICAL BECAUSE SYNC CLOCK WILL BE DONE BY A DEDICATED THREAD)
+    {
+        std::lock_guard<std::mutex> lock(_sync_data_mutex);
+        
+        // Gets or creates the SyncData for this source MAC
+        SyncData& data = _sync_data[src_mac];
 
-    //process here
-    sync_clock();
+        // Writes new offset into the ring buffer
+        data.offsets[data.current_index] = new_offset;
+        
+        // Advances the index in a circular manner
+        data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
+        
+        // Makes sure we know how many samples we have (up to the size of the register)
+        if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
+            data.sample_count++;
+        }
+    }
+
+    std::cout << "[SPTP] Timestamp: " << t1_sender_timestamp << ", Source MAC: " << src_mac.to_string() << std::endl;
 
     // Free the buffer after processing
     if (_raw_socket_nic){
     _raw_socket_nic->free(buf);
     }
 
-    return true; // Packet handled, ignore it
+    // [TEMP] Call clock synchronization routine now that we have saved data
+    sync_clock(); // Syncing logic may be expensive, so it SHOULD be done in a separate thread, not here.
+
+    return true; // Packet handled, ignore further processing
 }
 
 void SPTP::sync_clock() {
