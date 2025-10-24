@@ -120,25 +120,19 @@ bool SPTP::process_internally(Buffer buf) {
 
     // Calculate offset (only offsets are used in delay calculation)
     long long new_offset = t2_receiver_timestamp - t1_sender_timestamp;
+    
+    // Gets or creates the SyncData for this source MAC
+    SyncData& data = _sync_data[src_mac];
 
-    // [CRITICAL REGION] Update synchronization data 
-    // (ONLY CRITICAL BECAUSE SYNC CLOCK WILL BE DONE BY A DEDICATED THREAD)
-    {
-        std::lock_guard<std::mutex> lock(_sync_data_mutex);
-        
-        // Gets or creates the SyncData for this source MAC
-        SyncData& data = _sync_data[src_mac];
-
-        // Writes new offset into the ring buffer
-        data.offsets[data.current_index] = new_offset;
-        
-        // Advances the index in a circular manner
-        data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
-        
-        // Makes sure we know how many samples we have (up to the size of the register)
-        if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
-            data.sample_count++;
-        }
+    // Writes new offset into the ring buffer
+    data.offsets[data.current_index] = new_offset;
+    
+    // Advances the index in a circular manner
+    data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
+    
+    // Makes sure we know how many samples we have (up to the size of the register)
+    if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
+        data.sample_count++;
     }
 
     std::cout << "[SPTP] Timestamp: " << t1_sender_timestamp << ", Source MAC: " << src_mac.to_string() << std::endl;
@@ -149,11 +143,15 @@ bool SPTP::process_internally(Buffer buf) {
     }
 
     // [TEMP] Call clock synchronization routine now that we have saved data
-    sync_clock(); // Syncing logic may be expensive, so it SHOULD be done in a separate thread, not here.
+    if (now_us() - last_sync_time > Traits<SPTP>::SYNC_INTERVAL_US)
+        sync_clock(); // Syncing logic may be expensive, so it SHOULD only be called when its needed
 
     return true; // Packet handled, ignore further processing
 }
 
 void SPTP::sync_clock() {
     // Placeholder for clock synchronization logic.
+    // Here we will check the last offsets from each peer and adjust the local clock accordingly, or if the 
+    // last messages are too old, send a sync request.
+    // Updating last_sync_time is this methods responsibility also.
 }

@@ -49,8 +49,9 @@ private:
     // Pointers to the interfaces this protocol will manage.
     NIC* _raw_socket_nic;
     
-    // Structure and mutex for synchronization data
+    // Structure for storing synchronization data
     std::map<Ethernet::Address, SyncData> _sync_data;
-    std::mutex _sync_data_mutex;
-};
 
+    // Attribute for deciding when to sync clock
+    long long last_sync_time = 0;
+};
