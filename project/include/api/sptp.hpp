@@ -25,6 +25,8 @@ struct SyncData {
     int sample_count;
     int current_index;
 
+    double filtered_drift;
+
     SyncData() : sample_count(0), current_index(0) {} 
 };
 

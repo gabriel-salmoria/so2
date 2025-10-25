@@ -155,8 +155,8 @@ bool SPTP::process_internally(Buffer buf) {
 }
 
 void SPTP::sync_clock(Ethernet::Address peer_mac) {
-    // This function implements the drift calculation from your article's Equation (2).
-    // Drift ˆf_e = [term(t2) - term(t1)] / [c_A(t_2) - c_A(t_1)]
+    // This function implements the drift calculation from your article's Equation (2):
+    // Drift f_e = [term(t2) - term(t1)] / [c_A(t_2) - c_A(t_1)]
     // where term(t) = c_A(t) - c_B(t')
 
     const int reg_size = Traits<SPTP>::SHIFT_REGISTER_SIZE;
@@ -189,13 +189,22 @@ void SPTP::sync_clock(Ethernet::Address peer_mac) {
 
     // Now we finally calculate the drift
     double peer_drift = numerator / denominator;
-
     double ppm_drift = peer_drift * 1'000'000; // Convert to parts-per-million
 
+    // ----------------------------------------------------------------------------------------
+    // [TEMP] TESTING: Apply a simple low-pass filter to smooth the drift value
+    const double filter_weight = 0.001;
+    data.filtered_drift = (filter_weight * peer_drift) + ((1.0 - filter_weight) * data.filtered_drift);
+    // Only print and apply the new filtered drift
+    std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Filtered Drift: " 
+              << data.filtered_drift * 1'000'000 << " ppm." << std::endl;
+    // ----------------------------------------------------------------------------------------
+
+    // [TEMP] ORIGINAL:
     // This is interpreted as how much our clock drifts relative to the peer's clock 
     // e.g. for each second, how many microseconds we gain/lose
-    std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Calculated drift: " 
-              << ppm_drift << " ppm (parts-per-million)." << std::endl;
+    //std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Calculated drift: " 
+    //          << ppm_drift << " ppm (parts-per-million)." << std::endl;
 
     // [TEMP] Here we would apply the drift correction to our local clock.
 }
