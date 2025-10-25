@@ -9,7 +9,7 @@ SpeedSensor::SpeedSensor(Communicator<RT_CSVP>* comm)
         _publisher = std::make_unique<DataEndpoint<float>>(
         _communicator, 
         SPEED_INFO, 
-        SPEED_INTEREST
+        SPEED_INTEREST 
     );
     } 
 
@@ -20,7 +20,7 @@ SpeedSensor::~SpeedSensor() {
 void SpeedSensor::initialize() {
     _running = true;
     calibrate();
-    _publisher->start();
+    _publisher->start(DataEndpointRole::Producer);
     _process_thread = std::thread(&SpeedSensor::process, this);
 
 }

@@ -18,6 +18,11 @@
 #include <algorithm>   
 
 
+enum class DataEndpointRole {
+    Consumer, // Apenas consome dados 
+    Producer, // Apenas produz dados 
+    Both      // Faz ambos (ex: um componente "fuser" ou "proxy")
+};
 
 template<typename T>
 class DataEndpoint {
@@ -40,8 +45,9 @@ public:
     /**
      * @brief Inicia as threads de gerenciamento de mensagens (dispatch) e envio de respostas.
      */
-    void start() {
+    void start(DataEndpointRole role = DataEndpointRole::Both) {
         _running = true;
+        _role = role;
         // Thread única para receber *todas* as mensagens (Interesse e Dados)
         _message_dispatch_thread = std::thread(&DataEndpoint::message_dispatch_loop, this);
         // Thread para enviar respostas (se formos um publisher)
@@ -114,9 +120,15 @@ private:
      * e as encaminha para o handler correto.
      */
     void message_dispatch_loop() {
-        // Inscreve-se nos dois tipos de dados
+
+        if (_role == DataEndpointRole::Consumer || _role == DataEndpointRole::Both) {
         _comm->subscribe(COMMAND_SUBSCRIBE, _info_type); // consumidor
+        }
+
+
+        if (_role == DataEndpointRole::Producer || _role == DataEndpointRole::Both) {
         _comm->subscribe(COMMAND_SUBSCRIBE, _interest_type); // produtor
+        }
 
         Message msg;
         msg.resize(sizeof(MessagePacket));
@@ -270,6 +282,7 @@ private:
     DataType _info_type;
     DataType _interest_type;
     std::atomic<bool> _running;
+    std::atomic<DataEndpointRole> _role;
 
     // --- Threads ---
     std::thread _message_dispatch_thread;
