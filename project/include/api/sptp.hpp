@@ -13,14 +13,14 @@
 // Struct to hold synchronization data for each peer
 struct SyncData {
     // A ring buffer to hold recent offset samples
-    std::array<long long, Traits<SPTP>::SHIFT_REGISTER_SIZE> offsets;
+    std::array<long long, Traits<SPTP>::SHIFT_REGISTER_SIZE> time_diffs;
     
     int sample_count;
     int current_index;
 
     SyncData() : sample_count(0), current_index(0) {
         // Inicialize all offsets to max value
-        offsets.fill(std::numeric_limits<long long>::max());
+        time_diffs.fill(std::numeric_limits<long long>::max());
     }
 };
 

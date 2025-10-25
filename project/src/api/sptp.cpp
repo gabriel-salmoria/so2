@@ -8,7 +8,7 @@
 #include "helpers/packets.hpp"
 
 
-// The constructor now accepts two NICs and attaches itself as an observer to both.
+// This constructor is only attached to the raw socket NIC.
 SPTP::SPTP(NIC* raw_socket_nic)
     : Protocol<NIC, SPTP>(raw_socket_nic, Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER), // Pass raw_socket_nic to base
       _raw_socket_nic(raw_socket_nic)
@@ -125,7 +125,7 @@ bool SPTP::process_internally(Buffer buf) {
     SyncData& data = _sync_data[src_mac];
 
     // Writes new offset into the ring buffer
-    data.offsets[data.current_index] = new_offset;
+    data.time_diffs[data.current_index] = new_offset;
     
     // Advances the index in a circular manner
     data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
