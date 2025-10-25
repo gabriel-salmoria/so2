@@ -2,7 +2,8 @@
 #include "components/actuator.hpp"
 #include "api/rt_csvp.hpp"
 #include <thread>
-
+#include "api/data_endpoint.hpp"
+#include <memory>
 
 class Brake : public Actuator<RT_CSVP> {
 public:
@@ -13,9 +14,10 @@ public:
     void process() override;
     void shutdown() override;
     void handleMessage(const Message& msg) override;
-
+    void data_processing_loop();
 private:
-    std::thread _receiver_thread;
+    std::thread _data_processing_thread;
     std::thread _process_thread;
     bool _running;
+    std::unique_ptr<DataEndpoint<float>> _subscriber;
 };

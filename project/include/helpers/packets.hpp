@@ -52,3 +52,42 @@ inline long long now_us() {
     auto us = duration_cast<microseconds>(tp.time_since_epoch());
     return us.count();
 }
+
+// struture to represent data interes
+struct DataInterest {
+    Port requester_port;
+    uint8_t requester_mac[6];
+    int period;
+    long long last_msg_time = 0;
+
+    // Construtor padrão
+    DataInterest() : requester_port(0), period(0), last_msg_time(0) {
+        std::memset(requester_mac, 0, 6);
+    }
+    
+    // copy constructor (necessary for std::vector)
+    DataInterest(const DataInterest& other) = default;
+
+    // operator of copy attribution
+    DataInterest& operator=(const DataInterest& other) = default;
+
+    bool operator==(const DataInterest& other) const {
+        if (requester_port != other.requester_port)
+            return false;
+        // compara MAC apenas se não for 00 (SHM)
+        if (requester_mac[0] != 0 || requester_mac[1] != 0) {
+            return std::memcmp(requester_mac, other.requester_mac, 6) == 0;
+        }
+        return true; // ce ambos são SHM (MAC 00) e porta igual
+    }
+};
+
+
+
+template<typename T>
+struct ReceivedData {
+    T value;
+    uint8_t sender_mac[6];
+    Port sender_port;
+    long long timestamp_us;
+};
