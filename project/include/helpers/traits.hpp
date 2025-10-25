@@ -38,7 +38,7 @@ template<>
 struct Traits<SPTP> {
     static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::SPTP;
     static const int SHIFT_REGISTER_SIZE = 8;
-    static const long long SYNC_INTERVAL_US = 5000000; // [TEMP] 5 seconds for now -> HAS TO BE ADJUSTED BASED ON TESTS
+    static const long long MAX_NO_SYNC_TIME_US = 5'000'000; // [TEMP] 5 seconds for now -> HAS TO BE ADJUSTED BASED ON TESTS
 };
 
 // Specialization for Communicator

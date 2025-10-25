@@ -10,7 +10,7 @@ def parse_logs(log_directory):
     # --- Strings to search for ---
     # We use regex patterns to be more robust
     # This pattern will match the line even if it has timestamps/etc. at the start
-    sptp_pattern = re.compile(r'\[SPTP\] Timestamp:')
+    sptp_pattern = re.compile(r'\[SPTP\]')
     raw_socket_pattern = re.compile(r'\[RawSocketEngine\] PACOTE ENVIADO PELA REDE')
     raw_sock_receive_pattern = re.compile(r'\[RawSocketEngine\] PACOTE RECEBIDO DA REDE.')
     

@@ -2,11 +2,14 @@
 #include <arpa/inet.h> // For htons, ntohs
 #include <cstring>     // For memcpy
 #include <iostream>
+#include <cmath>       // For std::abs
+#include <limits>      // For std::numeric_limits
 
 #include "api/sptp.hpp"
 #include "helpers/traits.hpp"
 #include "helpers/packets.hpp"
 
+// [TEMP] Remember to send sync requests to peers if network is silent for too long! THIS LOGIC IS NOT YET IMPLEMENTED!
 
 // This constructor is only attached to the raw socket NIC.
 SPTP::SPTP(NIC* raw_socket_nic)
@@ -108,24 +111,25 @@ void SPTP::free(Buffer buf, Address addr) {
 
 bool SPTP::process_internally(Buffer buf) {
     // Save time of receive as soon as possible
-    long long t2_receiver_timestamp = now_us();
+    long long t2_receiver_timestamp_cB = now_us(); // This is c_B(t')
 
     if (!buf) {
         return false;
     }
 
     // Read incoming timestamp and source MAC
-    long long t1_sender_timestamp = buf->get_timestamp();
+    long long t1_sender_timestamp_cA = buf->get_timestamp(); // This is c_A(t)    
     Ethernet::Address src_mac = buf->get_source_mac();
 
     // Calculate offset (only offsets are used in delay calculation)
-    long long new_offset = t2_receiver_timestamp - t1_sender_timestamp;
+    long long new_sample_value = t1_sender_timestamp_cA - t2_receiver_timestamp_cB;
     
     // Gets or creates the SyncData for this source MAC
     SyncData& data = _sync_data[src_mac];
 
-    // Writes new offset into the ring buffer
-    data.time_diffs[data.current_index] = new_offset;
+    // Writes new sample pair into the ring buffer
+    data.samples[data.current_index].sample_value = new_sample_value;
+    data.samples[data.current_index].sender_time_cA = t1_sender_timestamp_cA;
     
     // Advances the index in a circular manner
     data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
@@ -135,23 +139,63 @@ bool SPTP::process_internally(Buffer buf) {
         data.sample_count++;
     }
 
-    std::cout << "[SPTP] Timestamp: " << t1_sender_timestamp << ", Source MAC: " << src_mac.to_string() << std::endl;
+    // We log the new (c_A - c_B) sample value
+    //std::cout << "[SPTP] Sample (t1-t2): " << new_sample_value 
+    //          << ", Sender Time (t1): " << t1_sender_timestamp_cA 
+    //          << ", Source MAC: " << src_mac.to_string() << std::endl;
 
     // Free the buffer after processing
     if (_raw_socket_nic){
     _raw_socket_nic->free(buf);
     }
 
-    // [TEMP] Call clock synchronization routine now that we have saved data
-    if (now_us() - last_sync_time > Traits<SPTP>::SYNC_INTERVAL_US)
-        sync_clock(); // Syncing logic may be expensive, so it SHOULD only be called when its needed
+    sync_clock(src_mac); // Sync with this peer
 
     return true; // Packet handled, ignore further processing
 }
 
-void SPTP::sync_clock() {
-    // Placeholder for clock synchronization logic.
-    // Here we will check the last offsets from each peer and adjust the local clock accordingly, or if the 
-    // last messages are too old, send a sync request.
-    // Updating last_sync_time is this methods responsibility also.
+void SPTP::sync_clock(Ethernet::Address peer_mac) {
+    // This function implements the drift calculation from your article's Equation (2).
+    // Drift ˆf_e = [term(t2) - term(t1)] / [c_A(t_2) - c_A(t_1)]
+    // where term(t) = c_A(t) - c_B(t')
+
+    const int reg_size = Traits<SPTP>::SHIFT_REGISTER_SIZE;
+
+    // Load synchronization data for the peer
+    SyncData& data = _sync_data[peer_mac];
+
+    // Need at least 2 samples to calculate drift
+    if (data.sample_count < 2) {
+        std::cout << "[SPTP] Not enough samples to calculate drift for " << peer_mac.to_string() << std::endl;
+        return;
+    }
+
+    // Get the two most recent samples (Using the article's t1 and t2 notation)
+    int idx_t2 = (data.current_index - 1 + reg_size) % reg_size; // Most recent (t2)
+    int idx_t1 = (data.current_index - 2 + reg_size) % reg_size; // Previous (t1)
+
+    SyncSample sample_t1 = data.samples[idx_t1];
+    SyncSample sample_t2 = data.samples[idx_t2];
+
+    // Calculate numerator and denominator from our formula
+    double numerator = sample_t2.sample_value - sample_t1.sample_value;
+    double denominator = static_cast<double>(sample_t2.sender_time_cA - sample_t1.sender_time_cA);
+
+    // Avoid division by zero, though sender times should be different.
+    // [TEMP] We should test without this condition too, to see if it is really necessary.
+    //if (std::abs(denominator) < 1.0) { // < 1 microsecond
+    //    return;
+    //}
+
+    // Now we finally calculate the drift
+    double peer_drift = numerator / denominator;
+
+    double ppm_drift = peer_drift * 1'000'000; // Convert to parts-per-million
+
+    // This is interpreted as how much our clock drifts relative to the peer's clock 
+    // e.g. for each second, how many microseconds we gain/lose
+    std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Calculated drift: " 
+              << ppm_drift << " ppm (parts-per-million)." << std::endl;
+
+    // [TEMP] Here we would apply the drift correction to our local clock.
 }
