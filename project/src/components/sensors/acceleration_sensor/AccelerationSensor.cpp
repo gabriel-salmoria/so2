@@ -60,10 +60,9 @@ void AccelerationSensor::handleMessage(const Message& msg) {
 }
 
 float AccelerationSensor::read() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_real_distribution<> distrib(0, 10.0);
-    last_reading = distrib(gen);
+    for (int i = 0; i < 11; i++) {
+        last_reading += i + 0.1f;
+    }
     return last_reading;
 }
 

@@ -28,12 +28,11 @@ void TimeSensor::shutdown() {
 
 void TimeSensor::RTTSender() {
 
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> value_dist(1, 10000);
-    std::uniform_int_distribution<> sleep_dist(2000, 3000);
 
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+    int sleep_time = 2000;
+    int step = 0;
 
     while (_running) {
 
@@ -62,7 +61,18 @@ void TimeSensor::RTTSender() {
 
         _communicator->send(&packet, sizeof(packet));
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_dist(gen)));
+        int variation = 0;
+        for (int i = 0; i < 5; i++) {
+            variation += (i + step) * 10; 
+        }
+
+        int current_sleep = sleep_time + (variation % 1000);
+        std::this_thread::sleep_for(std::chrono::milliseconds(current_sleep));
+
+        step++;
+        if (step > 100) {
+            step = 0;
+        }
     }
 }
 
@@ -115,10 +125,16 @@ void TimeSensor::process(){
 
 
 float TimeSensor::read() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> distrib(1, 1'000'000);
-    last_reading = distrib(gen);
+    
+   static float counter = 0.0f;
+    counter += 1.0f;
+
+    if (counter > 11000000) {
+        counter = 1.0f;
+    }
+    
+    last_reading = counter;
+
     return last_reading;
 }
 

@@ -22,7 +22,5 @@ public:
 private:
     std::thread _process_thread;
     bool _running;
-
-
-std::unique_ptr<DataEndpoint<float>> _publisher;
+    std::unique_ptr<DataEndpoint<float>> _publisher;
 };

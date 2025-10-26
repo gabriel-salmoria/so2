@@ -33,20 +33,7 @@ void SpeedSensor::shutdown() {
 
 // NOT BEING USED ANYMORE.
 void SpeedSensor::process() {
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    while (_running) {
-        float new_speed = read();
-        long long timestamp = now_us();
-        std::cout << "[" << _port << "] SpeedSensor leu: " << new_speed << " km/h."
-        << " Timestamp: " << timestamp << std::endl;
-        
-        _publisher->publish(new_speed);
-        
 
-        // Dorme pelo intervalo definido pelo sampling_rate
-        long sleep_duration_ms = static_cast<long>(500.0f);
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
-    }
 }
 
 
@@ -56,10 +43,9 @@ void SpeedSensor::handleMessage(const Message& msg) {
 
 
 float SpeedSensor::read() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_real_distribution<> distrib(50.0, 100.0);
-    last_reading = distrib(gen);
+    for (int i = 50; i < 101; i++) {
+        last_reading += i + 0.2f;}
+        std::cout << "[" << _port << "] DEBUG ======= SENSOR DE VELOCIDADE leitura simulada: " << last_reading << " km/h." << std::endl;
     return last_reading;
 }
 

@@ -22,7 +22,7 @@ Brake::~Brake() {
 void Brake::initialize() {
     _running = true;
     //this->_communicator->subscribe(COMMAND_SUBSCRIBE, SPEED_INFO);
-std::cout << "[" << _port << "] Brake: Iniciando subscrições..." << std::endl;
+    std::cout << "[" << _port << "] Brake: Iniciando subscrições..." << std::endl;
     _subscriber->start(DataEndpointRole::Consumer);
     _subscriber->subscribe(PERIOD_SHM_US, false); // Interesse na SHM (interno)
     _subscriber->subscribe(PERIOD_VMS_US, true);  // Interesse nas VMS (externo)
