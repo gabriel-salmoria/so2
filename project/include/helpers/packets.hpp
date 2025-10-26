@@ -1,14 +1,16 @@
+#pragma once
 #include "helpers/shm_layout.hpp"
 
 #include <chrono>
-
+//
 // --- Type Definitions ---
-const DataType ACCELERATION_INFO        = 1;
-const DataType SPEED_INFO               = 2;
-const DataType RTT_INFO                 = 3;
-const DataType ACCELERATION_INTEREST    = 4;
-const DataType SPEED_INTEREST           = 5;
+inline constexpr DataType ACCELERATION_INFO        = 1;
+inline constexpr DataType SPEED_INFO               = 2;
+inline constexpr DataType RTT_INFO                 = 3;
+inline constexpr DataType ACCELERATION_INTEREST    = 4;
+inline constexpr DataType SPEED_INTEREST           = 5;
 
+inline constexpr DataType TIME_SYNC_REQUEST        = 10;
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;
 
@@ -41,6 +43,11 @@ struct AppPacket {
     int value;
 } __attribute__((packed));
 
+
+struct TimingPacket {
+    uint8_t sender_mac[6];
+    long long timestamp;
+} __attribute__((packed));
 
 
 // helper function to get current time in microseconds

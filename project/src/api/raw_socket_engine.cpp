@@ -12,6 +12,7 @@
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
+#include <chrono>
 
 #include "api/raw_socket_engine.hpp"
 
@@ -127,6 +128,7 @@ int RawSocketEngine::receive(Buffer buf) {
         perror("[RawSocketEngine] Erro ao receber dados");
     }
 
+    std::cout << "[RawSocketEngine] PACOTE RECEBIDO DA REDE." << std::endl;
     return bytes_read;
 }
 
@@ -187,7 +189,13 @@ int RawSocketEngine::send(Buffer buf) {
     dest_address.sll_ifindex = _interface_index;
     dest_address.sll_halen = ETH_ALEN;
 
+    auto tp = std::chrono::system_clock::now();
+    auto us = std::chrono::duration_cast<std::chrono::microseconds>(tp.time_since_epoch());
+    long long timestamp = us.count();
+    concrete_buf->set_timestamp(timestamp);
+
     Ethernet::Address dest_mac = concrete_buf->get_destination_mac();
+
     memcpy(&dest_address.sll_addr, dest_mac.bytes, ETH_ALEN);
 
     int bytes_sent = sendto(_socket_fd, concrete_buf->get_frame_ptr(), concrete_buf->get_frame_size(), 0,
@@ -197,6 +205,7 @@ int RawSocketEngine::send(Buffer buf) {
         perror("[RawSocketEngine] Erro ao enviar pacote");
         return -1;
     } else {
+        std::cout << "[RawSocketEngine] PACOTE ENVIADO PELA REDE." << std::endl;
         return bytes_sent;
     }
 }

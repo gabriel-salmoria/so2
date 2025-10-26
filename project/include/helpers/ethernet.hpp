@@ -11,7 +11,7 @@ public:
     using Protocol = uint16_t;
 
     enum EtherType : Protocol {
-        TEST_PROTOCOL = 0x88B5,
+        SPTP = 0x88B5, // Clock Synchronization Protocol
         RT_CSVP = 0x88B6 // CRITICAL SYSTEM VEHICULAR PROTOCOL
     };
 
@@ -25,13 +25,15 @@ public:
             return memcmp(bytes, other.bytes, 6) == 0;
         }
 
-
-        // --- ADICIONE ESTE MÉTODO ---
         // O operador de desigualdade é simplesmente a negação do de igualdade.
         bool operator!=(const Address& other) const {
             return !(*this == other);
         }
 
+        // Necessária para o std::map do sptp
+        bool operator<(const Address& other) const {
+           return std::memcmp(bytes, other.bytes, 6) < 0;
+    }
 
         // Converte o endereço MAC de 6 bytes para um formato de string imprimível.
         std::string to_string() const {
@@ -46,13 +48,15 @@ public:
         Address mac_destination;
         Address mac_source;
         Protocol protocol;
-        uint8_t payload[1500]; //[TEMP] Futuramente, trocar isso para fazer de forma dinamica, utilizando buffer (forma padrão para redes)
+        long long timestamp;
+        uint8_t payload[1492]; //[TEMP] Futuramente, trocar isso para fazer de forma dinamica, utilizando buffer (forma padrão para redes)
     } __attribute__((packed)); //
 
     struct Header {
         Address mac_destination;
         Address mac_source;
         Protocol protocol;
+        long long timestamp;
     } __attribute__((packed)); //
 
     // Apenas a DECLARAÇÃO da constante estática

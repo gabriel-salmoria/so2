@@ -10,7 +10,7 @@
 class NIC;
 
 // Communication Protocol
-template <typename TheNIC>
+template <typename TheNIC, typename DerivedProtocol>
 class Protocol : public TheNIC::Observer
 {
 public:
@@ -94,7 +94,7 @@ public:
 
 private:
     // O método update() é chamado pela NIC quando um pacote chega.
-        void update(typename TheNIC::Protocol_Number prot, Buffer buf_ptr) override {
+    void update(typename TheNIC::Protocol_Number prot, Buffer buf_ptr) override {
         (void)prot;
         Buffer buf = buf_ptr; // Obtém o AbstractBuffer* real
 
@@ -105,9 +105,13 @@ private:
             return;
         }
 
+        if (static_cast<DerivedProtocol*>(this)->process_internally(buf)) {
+            // The packet was handled (and freed) by the derived class.
+            return;
+        }
+
         Header* header = static_cast<Header*>(payload);
         Port dest_port = ntohs(header->dest_port);
-
 
         // O notify do nosso Observed interno espera um ponteiro para os dados (AbstractBuffer**).
         if (!_observed.notify((Port)1, buf)) {
@@ -115,4 +119,3 @@ private:
         }
     }
 };
-

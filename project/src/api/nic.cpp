@@ -4,7 +4,7 @@
 #include "helpers/ethernet_buffer.hpp"
 #include "api/shared_memory_engine.hpp"
 #include "api/raw_socket_engine.hpp"
-
+#include "helpers/packets.hpp"
 
 // --- Construtor e Destrutor ---
 
@@ -51,18 +51,44 @@ void NIC::receive_thread_loop() {
 
         if (bytes_read > 0) {
             // 4. Inspeciona o frame para descobrir o número do protocolo
-            //protocol_number proto = buf->get_ether_type();
-            Protocol_Number proto = Ethernet::RT_CSVP;
+            Protocol_Number proto = buf->get_ether_type();
 
-            // 5. O PASSO CHAVE: Notifica todos os observers (Protocolos) inscritos para este protocolo.
-            // Isso chama o método update() da camada de Protocolo.
-            bool delivered = Observed::notify(proto, buf);
+            if (_engine == dynamic_cast<RawSocketEngine*>(_engine)) {
+                
+                // Aloca um NOVO buffer para a cópia
+                Buffer sptp_copy = _engine->alloc(Address(), 0, buf->get_payload_size()); 
+                
+                if (sptp_copy) {
+                    // Copia os metadados do buffer original para a cópia
+                    //[TEMP] ACHO QUE SÓ PRECISA DO SOURCE E TIMESTAMP, MAS VE NA HORA DE FZR O SYNC
+                    sptp_copy->set_source_mac(buf->get_source_mac());
+                    sptp_copy->set_timestamp(buf->get_timestamp());
+                    sptp_copy->set_ether_type(buf->get_ether_type());
+                    sptp_copy->set_payload_size(buf->get_payload_size());
 
-            // Se nenhum observer estava escutando, nós devemos liberar o buffer.
+                    // Copia o payload (Esta é uma operação custosa, mas necessária)
+                    memcpy(sptp_copy->get_payload_ptr(), buf->get_payload_ptr(), buf->get_payload_size());
+
+                    // Envia a CÓPIA para o canal SPTP (0x88B5)
+                    // O SPTP agora é "dono" do buffer 'sptp_copy'.
+                    Observed::notify(Ethernet::SPTP, sptp_copy); 
+                }
+            }
+
+            // Enviamos o buffer original para os verdadeiros interessados
+            bool delivered = false; 
+
+            if (proto != Ethernet::SPTP) { // Garantimos que o SPTP não receba duas vezes
+                delivered = Observed::notify(proto, buf);
+            } 
+            else {}
+
+            // Se nenhum observer estava escutando ou o destino era o próprio SPTP, nós devemos liberar o buffer original.
             if (!delivered) {
                 _engine->free(buf);
             }
-        } else {
+        }
+        else {
             // Se o receive falhou ou deu timeout, apenas devolve o buffer para o pool.
             _engine->free(buf);
         }
@@ -74,20 +100,8 @@ void NIC::receive_thread_loop() {
 
 // METODO NAO IMPLEMENTADO
 int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
-    /*
-    // Pega um buffer vazio, já informando o destino e o protocolo
-    Buffer buf = this->alloc(dest, prot, size);
-        if (!buf) {
-        std::cerr << "NIC Error: Falha ao alocar buffer para envio." << std::endl;
-        return -1;
+    return -1; // Placeholder
     }
-    memcpy(buf->get_payload_ptr(), data, size);
-    buf->set_payload_size(size);
-
-    return this->send(buf);
-    */  return -1; // Placeholder
-    }
-
 
 // Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
 int NIC::send(Buffer buf) {

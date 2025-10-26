@@ -13,6 +13,7 @@
 #include "api/shared_memory_engine.hpp"
 #include "api/raw_socket_engine.hpp"
 #include "api/rt_csvp.hpp"
+#include "api/sptp.hpp" 
 
 /**
  * @class Communicator
@@ -66,6 +67,7 @@ private:
     std::unique_ptr<NIC> _shm_nic;
     std::unique_ptr<NIC> _raw_socket_nic; // Only created for the Gateway
     std::unique_ptr<Channel> _channel;
+    std::unique_ptr<SPTP> _sptp_protocol;
 
     Port _port;        // The port this communicator is bound to
     Address _address;  // The full address this communicator is bound to
@@ -101,6 +103,10 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
 
     // Attach this communicator as an observer to the channel to receive messages for its port.
     _channel->attach(this, (Port)1);
+
+    if (enable_network_interface && _raw_socket_nic) {
+        _sptp_protocol = std::make_unique<SPTP>(_raw_socket_nic.get());
+    }
 }
 
 template <typename Channel>

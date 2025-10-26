@@ -5,6 +5,8 @@ import os
 re_remetente = re.compile(r"\[Remetente\].*Dados:\s*(\d+).*Timestamp:\s*(\d+)")
 re_receptor  = re.compile(r"\[Receptor\].*Dados:\s*(\d+)\s*\|\s*New:\s*0\s*Timestamp:\s*(\d+)")
 
+MAX_DIFF_US = 500_000  # 500ms em microsegundos
+
 def calcular_rtt_arquivo(filepath):
     rtts = []
     pendentes = {}
@@ -24,7 +26,8 @@ def calcular_rtt_arquivo(filepath):
                     if dados in pendentes:
                         ts_orig = pendentes.pop(dados)
                         rtt = ts_resp - ts_orig
-                        rtts.append((dados, ts_orig, ts_resp, rtt))
+                        if abs(rtt) <= MAX_DIFF_US:  # descarta se diferença maior que 1s
+                            rtts.append((dados, ts_orig, ts_resp, rtt))
 
     return rtts
 
@@ -38,7 +41,6 @@ if __name__ == "__main__":
             filepath = os.path.join(pasta_logs, filename)
             rtts_globais.extend(calcular_rtt_arquivo(filepath))
 
-    # Ordena os resultados por timestamp original, para deixar a saída mais legível
     rtts_globais.sort(key=lambda x: x[1])
 
     for dados, ts_orig, ts_resp, rtt in rtts_globais:

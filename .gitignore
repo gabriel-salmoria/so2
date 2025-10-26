@@ -53,5 +53,6 @@ traffic/
 logs/
 Image
 *.cpio
+initramfs.cpio
 
 anotacoes_victoria.txt
