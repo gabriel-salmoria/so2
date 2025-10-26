@@ -141,6 +141,9 @@ void RT_CSVP::free(Buffer buf, Address addr) {
 }
 
 void RT_CSVP::timer_sleep() {
+    // we are not interested in stopping the internal communication.
+    if (!_raw_socket_nic) return;
+
     std::this_thread::sleep_for(std::chrono::microseconds(Traits<RT_CSVP>::WHEN_TO_SLEEP_US));
     for (int i = 0; i < 5; i++){
         sem_wait(&sleep_sem);
