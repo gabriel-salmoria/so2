@@ -1,13 +1,15 @@
 
 #include <arpa/inet.h> // For htons, ntohs
+#include <chrono>
 #include <cstring>     // For memcpy
 #include <iostream>
 #include <cmath>       // For std::abs
 #include <limits>      // For std::numeric_limits
+#include <ratio>
+#include <thread>
 
 #include "api/sptp.hpp"
 #include "helpers/traits.hpp"
-#include "helpers/packets.hpp"
 
 // [TEMP] Remember to send sync requests to peers if network is silent for too long! THIS LOGIC IS NOT YET IMPLEMENTED!
 
@@ -20,6 +22,10 @@ SPTP::SPTP(NIC* raw_socket_nic)
         // This should not be null, as Communicator checks first.
         throw std::invalid_argument("SPTP: The raw_socket_nic cannot be null.");
     }
+    // Start the periodic sync thread
+    periodic_sync_thread = std::thread([this]() { this->periodic_sync(); });
+    periodic_sync_thread.detach();
+
 }
 
 // Implementation of the send method with routing logic
@@ -112,36 +118,37 @@ void SPTP::free(Buffer buf, Address addr) {
 bool SPTP::process_internally(Buffer buf) {
     // Save time of receive as soon as possible
     long long t2_receiver_timestamp_cB = now_us(); // This is c_B(t')
+    last_msg_timestamp = t2_receiver_timestamp_cB;
 
     if (!buf) {
         return false;
     }
 
     // Read incoming timestamp and source MAC
-    long long t1_sender_timestamp_cA = buf->get_timestamp(); // This is c_A(t)    
+    long long t1_sender_timestamp_cA = buf->get_timestamp(); // This is c_A(t)
     Ethernet::Address src_mac = buf->get_source_mac();
 
     // Calculate offset (only offsets are used in delay calculation)
     long long new_sample_value = t1_sender_timestamp_cA - t2_receiver_timestamp_cB;
-    
+
     // Gets or creates the SyncData for this source MAC
     SyncData& data = _sync_data[src_mac];
 
     // Writes new sample pair into the ring buffer
     data.samples[data.current_index].sample_value = new_sample_value;
     data.samples[data.current_index].sender_time_cA = t1_sender_timestamp_cA;
-    
+
     // Advances the index in a circular manner
     data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
-    
+
     // Makes sure we know how many samples we have (up to the size of the register)
     if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
         data.sample_count++;
     }
 
     // We log the new (c_A - c_B) sample value
-    //std::cout << "[SPTP] Sample (t1-t2): " << new_sample_value 
-    //          << ", Sender Time (t1): " << t1_sender_timestamp_cA 
+    //std::cout << "[SPTP] Sample (t1-t2): " << new_sample_value
+    //          << ", Sender Time (t1): " << t1_sender_timestamp_cA
     //          << ", Source MAC: " << src_mac.to_string() << std::endl;
 
     // Free the buffer after processing
@@ -196,15 +203,43 @@ void SPTP::sync_clock(Ethernet::Address peer_mac) {
     const double filter_weight = 0.001;
     data.filtered_drift = (filter_weight * peer_drift) + ((1.0 - filter_weight) * data.filtered_drift);
     // Only print and apply the new filtered drift
-    std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Filtered Drift: " 
+    std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Filtered Drift: "
               << data.filtered_drift * 1'000'000 << " ppm." << std::endl;
-    // ----------------------------------------------------------------------------------------
 
-    // [TEMP] ORIGINAL:
-    // This is interpreted as how much our clock drifts relative to the peer's clock 
-    // e.g. for each second, how many microseconds we gain/lose
-    //std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Calculated drift: " 
-    //          << ppm_drift << " ppm (parts-per-million)." << std::endl;
+    if (have_synced){
+        // [TEMP] Here we would apply the drift correction to our local clock.
+    }
+}
 
-    // [TEMP] Here we would apply the drift correction to our local clock.
+void SPTP::periodic_sync() {
+    long long check_time_us = Traits<SPTP>::SYNC_CHECK_INTERVAL_US;
+    long long max_no_sync_time_us = Traits<SPTP>::MAX_NO_SYNC_TIME_US;
+
+    MessagePacket packet;
+
+    for (int i = 0; i < 6; i++) {
+        packet.sender_mac[i] = 0;
+        packet.receiver_mac[i] = 0;
+    }
+
+    packet.sender_port = 0;
+    packet.receiver_port = 0;
+
+    packet.data_type = TIME_SYNC_REQUEST;
+    packet.new_flag = 0;
+
+    unsigned int packet_size = sizeof(MessagePacket);
+
+
+    while (true){
+        std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));
+        long long now = now_us();
+        if (last_msg_timestamp + max_no_sync_time_us <= now){
+            have_synced = true;
+            std::cout << "[SPTP] No sync messages received for " << max_no_sync_time_us << " us. Sending sync request broadcast." << std::endl;
+            Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
+            _raw_socket_nic->send(buf);
+            _raw_socket_nic->free(buf);
+        }
+    }
 }

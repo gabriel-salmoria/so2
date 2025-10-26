@@ -5,7 +5,6 @@
 
 #include "api/rt_csvp.hpp"
 #include "helpers/traits.hpp"
-#include "helpers/packets.hpp"
 
 
 // The constructor now accepts two NICs and attaches itself as an observer to both.
@@ -18,8 +17,10 @@ RT_CSVP::RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic)
         throw std::invalid_argument("RT_CSVP: The shared memory NIC cannot be null.");
     }
 
-    _shm_nic->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
+    sem_init(&sleep_sem, 0, 5);
+    _timer_thread = std::thread(&RT_CSVP::timer_sleep, this);
 
+    _shm_nic->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
     // The base class constructor already attached us to the shm_nic.
     // If the raw_socket_nic exists, we must also attach to it.
     if (_raw_socket_nic) {
@@ -30,17 +31,16 @@ RT_CSVP::RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic)
 // Implementation of the send method with routing logic
 int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int size) {
 
+    sem_wait(&sleep_sem);
+
     // Decides which NIC to use based on MAC (if MAC=0, uses shm)
     NIC* target_nic = nullptr;
 
     MessagePacket* msg = reinterpret_cast<MessagePacket*>(const_cast<void*>(data));
-    // Antigo:
-    // if (msg->sender_mac[0]) target_nic = _raw_socket_nic;
-    // else target_nic = _shm_nic;
-
-    // Novo
     if (msg->receiver_mac[0] != 0 && _raw_socket_nic) target_nic = _raw_socket_nic;
     else target_nic = _shm_nic;
+
+
 
 
     // 1. Allocate a buffer from the chosen NIC. The NIC's alloc will handle headers.
@@ -67,6 +67,9 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
     memcpy(data_ptr, data, size);
 
     buf->set_payload_size(sizeof(Header) + size);
+
+
+    sem_post(&sleep_sem);
 
     // 5. Send the complete buffer using the chosen NIC.
     return target_nic->send(buf);
@@ -134,5 +137,16 @@ void RT_CSVP::free(Buffer buf, Address addr) {
 
     if (target_nic) {
         target_nic->free(buf);
+    }
+}
+
+void RT_CSVP::timer_sleep() {
+    std::this_thread::sleep_for(std::chrono::microseconds(Traits<RT_CSVP>::WHEN_TO_SLEEP_US));
+    for (int i = 0; i < 5; i++){
+        sem_wait(&sleep_sem);
+    }
+    std::this_thread::sleep_for(std::chrono::microseconds(Traits<RT_CSVP>::TIME_TO_SLEEP_US));
+    for (int i = 0; i < 5; i++){
+        sem_post(&sleep_sem);
     }
 }

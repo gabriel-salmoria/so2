@@ -4,6 +4,8 @@
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
 
+#include "helpers/packets.hpp"
+
 // RT_CSVP is the concrete implementation of the Protocol template.
 // It inherits from Protocol<NIC>, specifying that it will use our NIC class.
 class RT_CSVP : public Protocol<NIC, RT_CSVP> {
@@ -26,9 +28,13 @@ public:
         return false; // "Packet not handled, pass it up."
     }
 
+    void timer_sleep();
+
 private:
     // Pointers to the interfaces this protocol will manage.
     NIC* _shm_nic;
     NIC* _raw_socket_nic;
-};
 
+    sem_t sleep_sem;
+    std::thread _timer_thread;
+};

@@ -2,18 +2,18 @@
 
 #include <map>
 #include <array>
-#include <mutex>
-#include <limits>
+#include <thread>
 
 #include "helpers/traits.hpp"
 #include "helpers/ethernet.hpp"
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
+#include "helpers/packets.hpp"
 
 struct SyncSample {
     long long sample_value;  // (c_A - c_B) for a time t_i
     long long sender_time_cA; // The t1 timestamp from the sender (c_A(t))
-    
+
     SyncSample() : sample_value(0), sender_time_cA(0) {}
 };
 
@@ -27,7 +27,7 @@ struct SyncData {
 
     double filtered_drift;
 
-    SyncData() : sample_count(0), current_index(0) {} 
+    SyncData() : sample_count(0), current_index(0) {}
 };
 
 // SPTP is the concrete implementation of the Protocol template.
@@ -51,12 +51,25 @@ public:
 
     void sync_clock(Ethernet::Address peer_address);
 
+    void periodic_sync();
+
 private:
     // Pointers to the interfaces this protocol will manage.
     NIC* _raw_socket_nic;
-    
+
+    // just make it so that we dont instantly get a sync on startup.
+    long long last_msg_timestamp = 2*now_us();
+
+    // every 50ms, we check if messages have been sent recently.
+    std::thread periodic_sync_thread;
+
+    // TEST use case, if we havent synced already, we just sync once.
+    bool have_synced = false;
+
     // Structure for storing synchronization data
     std::map<Ethernet::Address, SyncData> _sync_data;
+
+
 
     // Attribute for deciding when to sync clock
     //[TEMP] long long last_sync_time = 0;
