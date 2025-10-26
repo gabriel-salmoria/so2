@@ -3,6 +3,7 @@
 #include "api/communicator.hpp"
 #include "helpers/packets.hpp"
 #include "helpers/message.hpp"
+#include "helpers/periodic_timer.hpp"
 
 #include <thread>
 #include <mutex>
@@ -19,8 +20,8 @@
 
 
 enum class DataEndpointRole {
-    Consumer, // Apenas consome dados 
-    Producer, // Apenas produz dados 
+    Consumer,
+    Producer, 
     Both      // Faz ambos (ex: um componente "fuser" ou "proxy")
 };
 
@@ -34,6 +35,7 @@ public:
           _running(false),
           _has_first_interest(false) 
     {
+        _my_port = comm->get_port();
         sem_init(&_interest_sem, 0, 0); // Inicia semáforo em 0
     }
 
@@ -42,27 +44,30 @@ public:
         sem_destroy(&_interest_sem);
     }
 
-    /**
-     * @brief Inicia as threads de gerenciamento de mensagens (dispatch) e envio de respostas.
-     */
+
     void start(DataEndpointRole role = DataEndpointRole::Both) {
         _running = true;
         _role = role;
-        // Thread única para receber *todas* as mensagens (Interesse e Dados)
+        // Thread única para receber todas as mensagens (Interesse e Dados)
         _message_dispatch_thread = std::thread(&DataEndpoint::message_dispatch_loop, this);
         // Thread para enviar respostas (se formos um publisher)
         _response_sender_thread = std::thread(&DataEndpoint::response_sender_loop, this);
     }
 
-    /**
-     * @brief Para todas as threads e limpa os recursos.
-     */
+    // para todas as threads e limpa os recursos.
+     
     void stop() {
         if (!_running) return;
         _running = false;
         
         _data_cv.notify_all(); // Acorda threads em get_data()
         sem_post(&_interest_sem); // Acorda a thread response_sender
+
+        // Interrompe os timers para desbloquear os 'wait()'
+        _response_timer.interrupt(); 
+        for (auto& timer_ptr : _interest_timers) {
+            timer_ptr->interrupt();
+        }
 
         if (_message_dispatch_thread.joinable()) _message_dispatch_thread.join();
         if (_response_sender_thread.joinable()) _response_sender_thread.join();
@@ -77,7 +82,7 @@ public:
 
     /**
      * @brief (Publisher) Atualiza o valor do dado que este endpoint publica.
-     * @param value O novo valor a ser publicado.
+     * @param value novo valor a ser publicado.
      */
     void publish(T value) {
         std::lock_guard<std::mutex> lock(_value_mutex);
@@ -94,8 +99,13 @@ public:
      * False se for para a SHM local.
      */
     void subscribe(int period_us, bool is_external) {
+
+        // Guarda o ponteiro do timer para podermos interrompê-lo no stop()
+        std::unique_ptr<PeriodicTimer> timer = std::make_unique<PeriodicTimer>();
+        _interest_timers.push_back(std::move(timer));
+
         _interest_sender_threads.push_back(
-            std::thread(&DataEndpoint::interest_sender_loop, this, period_us, is_external)
+            std::thread(&DataEndpoint::interest_sender_loop, this, period_us, is_external, _interest_timers.back().get())
         );
     }
 
@@ -115,10 +125,8 @@ public:
     }
 
 private:
-    /**
-     * @brief Thread única que recebe *todas* as mensagens (Interesse e Dados)
-     * e as encaminha para o handler correto.
-     */
+
+    // Thread única que recebe todas as mensagens (Interesse e Dados)
     void message_dispatch_loop() {
 
         if (_role == DataEndpointRole::Consumer || _role == DataEndpointRole::Both) {
@@ -149,10 +157,8 @@ private:
         }
     }
 
-    /**
-     * @brief (Publisher) Thread que envia os dados (respostas) periodicamente
-     * para os componentes interessados.
-     */
+    // (Publisher) Thread que envia os dados (respostas) periodicamente
+    // para os componentes interessados.
     void response_sender_loop() {
         // Espera pelo primeiro interessado
         sem_wait(&_interest_sem);
@@ -184,23 +190,25 @@ private:
                     _comm->send(&packet, sizeof(packet));
                     interest.last_msg_time = now;
                 }
-                min_time_us = std::min(min_time_us, static_cast<int>(interest.last_msg_time + interest.period - now));
+                // Calcula o tempo de espera até a próxima expiração de qualquer consumidor
+                long long time_to_next = interest.last_msg_time + interest.period - now;
+                min_time_us = std::min(min_time_us, static_cast<int>(time_to_next));
             }
             
-            if (min_time_us <= 0) min_time_us = 1000;
+            if (min_time_us <= 0) min_time_us = 1000; // se o tempo já passou, espera 1ms
             
-            // Dorme pelo tempo mínimo
-            auto sleep_start = std::chrono::steady_clock::now();
-            while (_running && std::chrono::steady_clock::now() - sleep_start < std::chrono::microseconds(min_time_us)) {
-                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            }
+            _response_timer.start_oneshot(std::chrono::microseconds(min_time_us));
+            if (_response_timer.wait() == 0) {
+                break; // Timer foi interrompido, sai do loop
+          
         }
     }
+}
 
     /**
-     * @brief (Subscriber) Thread que envia *nossas* mensagens de interesse periodicamente.
+     * @brief (Subscriber) Thread que envia nossas mensagens de interesse periodicamente.
      */
-    void interest_sender_loop(int period_us, bool is_external) {
+    void interest_sender_loop(int period_us, bool is_external, PeriodicTimer* timer) {
         MessagePacket packet;
         packet.sender_port = _comm->get_port();
         packet.data_type = _interest_type;
@@ -216,13 +224,16 @@ private:
             packet.receiver_port = 0; // Publish (via Gateway) na SHM
         }
         
+        timer->start_periodic(std::chrono::microseconds(period_us));
+
         while(_running) {
+
+            if (timer->wait() == 0) {
+                break; // Timer foi interrompido, sai do loop
+            }
             _comm->send(&packet, sizeof(packet));
             
-            auto sleep_start = std::chrono::steady_clock::now();
-            while (_running && std::chrono::steady_clock::now() - sleep_start < std::chrono::seconds(5)) {
-                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            }
+    
         }
     }
 
@@ -261,6 +272,12 @@ private:
      * @brief (Handler Interno) Processa uma mensagem de dados recebida.
      */
     void handle_data_message(MessagePacket* packet, long long timestamp) {
+
+        if(packet->sender_port == _my_port) {
+            // Ignora dados enviados por nós mesmos
+            return;
+        }
+
         ReceivedData<T> data;
         if constexpr (std::is_same_v<T, float>) data.value = packet->data.f;
         else if constexpr (std::is_same_v<T, int>) data.value = packet->data.i;
@@ -283,6 +300,7 @@ private:
     DataType _interest_type;
     std::atomic<bool> _running;
     std::atomic<DataEndpointRole> _role;
+    Port _my_port;
 
     // --- Threads ---
     std::thread _message_dispatch_thread;
@@ -301,4 +319,8 @@ private:
     std::queue<ReceivedData<T>> _data_queue;
     std::mutex _queue_mutex;
     std::condition_variable _data_cv;
+
+    // --- Timers ---
+    PeriodicTimer _response_timer;
+    std::vector<std::unique_ptr<PeriodicTimer>> _interest_timers;
 };

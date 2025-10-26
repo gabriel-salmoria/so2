@@ -1,6 +1,5 @@
 #include "SpeedSensor.hpp"
 #include <iostream>
-#include <random>
 #include <chrono>
 
 SpeedSensor::SpeedSensor(Communicator<RT_CSVP>* comm)
