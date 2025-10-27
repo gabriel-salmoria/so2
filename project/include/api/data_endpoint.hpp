@@ -232,7 +232,6 @@ private:
                 break; // Timer foi interrompido, sai do loop
             }
             _comm->send(&packet, sizeof(packet));
-            
     
         }
     }

@@ -1,4 +1,6 @@
 #include "Accelerator.hpp"
+#include "components/actuator.hpp"
+#include "api/rt_csvp.hpp"
 #include "helpers/packets.hpp"
 #include "helpers/traits.hpp"
 

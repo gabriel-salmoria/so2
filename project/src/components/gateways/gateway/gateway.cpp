@@ -74,8 +74,6 @@ void Gateway::process() {
                 }
             }
         }
-
-
         if (!to_me){
             continue;
         }
