@@ -125,7 +125,7 @@ void TimeSensor::process(){
 
 float TimeSensor::read() {
     
-   static float counter = 0.0f;
+    static float counter = 0.0f;
     counter += 1.0f;
 
     if (counter > 11000000) {

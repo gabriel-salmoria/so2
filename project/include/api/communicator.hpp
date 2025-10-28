@@ -54,6 +54,7 @@ public:
     const Address& getAddress() const { return _address; }
     Port get_port() const { return _port; }
 
+
 private:
     // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
     void update(Port port, Buffer buf) override;
@@ -160,4 +161,3 @@ template <typename Channel>
 bool Communicator<Channel>::subscribe(commandType com, DataType data) {
     return _shm_engine->subscribe(com, data);
 }
-
