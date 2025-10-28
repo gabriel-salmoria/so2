@@ -1,6 +1,7 @@
 #include "SpeedSensor.hpp"
 #include <iostream>
 #include <chrono>
+#include <random>
 
 SpeedSensor::SpeedSensor(Communicator<RT_CSVP>* comm)
     : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {
@@ -42,9 +43,10 @@ void SpeedSensor::handleMessage(const Message& msg) {
 
 
 float SpeedSensor::read() {
-    for (int i = 50; i < 101; i++) {
-        last_reading += i + 0.2f;}
-        std::cout << "[" << _port << "] DEBUG ======= SENSOR DE VELOCIDADE leitura simulada: " << last_reading << " km/h." << std::endl;
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_real_distribution<> distrib(50.0, 100.0);
+    last_reading = distrib(gen);
     return last_reading;
 }
 

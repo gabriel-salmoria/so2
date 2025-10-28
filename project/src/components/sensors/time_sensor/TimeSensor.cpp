@@ -2,6 +2,7 @@
 #include "helpers/packets.hpp"
 #include <iostream>
 #include <chrono>
+#include <random>
 
 TimeSensor::TimeSensor(Communicator<RT_CSVP>* comm)
     : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {
@@ -124,16 +125,10 @@ void TimeSensor::process(){
 
 
 float TimeSensor::read() {
-    
-    static float counter = 0.0f;
-    counter += 1.0f;
-
-    if (counter > 11000000) {
-        counter = 1.0f;
-    }
-    
-    last_reading = counter;
-
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<> distrib(1, 1'000'000);
+    last_reading = distrib(gen);
     return last_reading;
 }
 
