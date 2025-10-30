@@ -49,7 +49,7 @@ public:
 
     bool process_internally(Buffer buf);
 
-    void sync_clock(Ethernet::Address peer_address);
+    void sync_clock();
 
     void periodic_sync();
 
@@ -67,9 +67,7 @@ private:
     bool have_synced = false;
 
     // Structure for storing synchronization data
-    std::map<Ethernet::Address, SyncData> _sync_data;
-
-
+    SyncData _sync_data;
 
     // Attribute for deciding when to sync clock
     //[TEMP] long long last_sync_time = 0;

@@ -26,6 +26,8 @@ SPTP::SPTP(NIC* raw_socket_nic)
     periodic_sync_thread = std::thread([this]() { this->periodic_sync(); });
     periodic_sync_thread.detach();
 
+    // Start the data sync structure
+    _sync_data = SyncData();
 }
 
 // Implementation of the send method with routing logic
@@ -106,8 +108,6 @@ int SPTP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
 
 
 
-// [TEMP] For freeing, we assume for now that only the SHM NIC needs explicit freeing.
-// This might need refinement if RawSocketEngine also requires it.
 void SPTP::free(Buffer buf, Address addr) {
     (void)addr; // Address is no longer needed to decide
     if (buf && _raw_socket_nic) {
@@ -118,7 +118,6 @@ void SPTP::free(Buffer buf, Address addr) {
 bool SPTP::process_internally(Buffer buf) {
     // Save time of receive as soon as possible
     long long t2_receiver_timestamp_cB = now_us(); // This is c_B(t')
-    last_msg_timestamp = t2_receiver_timestamp_cB;
 
     if (!buf) {
         return false;
@@ -128,52 +127,46 @@ bool SPTP::process_internally(Buffer buf) {
     long long t1_sender_timestamp_cA = buf->get_timestamp(); // This is c_A(t)
     Ethernet::Address src_mac = buf->get_source_mac();
 
+    // We delete because this is a timing-only buffer, not from a pool
+    delete buf;
+
     // Calculate offset (only offsets are used in delay calculation)
     long long new_sample_value = t1_sender_timestamp_cA - t2_receiver_timestamp_cB;
 
-    // Gets or creates the SyncData for this source MAC
-    SyncData& data = _sync_data[src_mac];
-
     // Writes new sample pair into the ring buffer
-    data.samples[data.current_index].sample_value = new_sample_value;
-    data.samples[data.current_index].sender_time_cA = t1_sender_timestamp_cA;
+    _sync_data.samples[_sync_data.current_index].sample_value = new_sample_value;
+    _sync_data.samples[_sync_data.current_index].sender_time_cA = t1_sender_timestamp_cA;
 
     // Advances the index in a circular manner
-    data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
+    _sync_data.current_index = (_sync_data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
 
     // Makes sure we know how many samples we have (up to the size of the register)
-    if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
-        data.sample_count++;
+    if (_sync_data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
+        _sync_data.sample_count++;
     }
 
     // We log the new (c_A - c_B) sample value
-    //std::cout << "[SPTP] Sample (t1-t2): " << new_sample_value
-    //          << ", Sender Time (t1): " << t1_sender_timestamp_cA
-    //          << ", Source MAC: " << src_mac.to_string() << std::endl;
+    std::cout << "[SPTP] Sample (t1-t2): " << new_sample_value
+              << ", Sender Time (t1): " << t1_sender_timestamp_cA << std::endl;
 
-    // Free the buffer after processing
-    if (_raw_socket_nic){
-    _raw_socket_nic->free(buf);
-    }
-
-    sync_clock(src_mac); // Sync with this peer
+    sync_clock(); // Actually sync clock after processing new sample
 
     return true; // Packet handled, ignore further processing
 }
 
-void SPTP::sync_clock(Ethernet::Address peer_mac) {
+void SPTP::sync_clock() {
     // This function implements the drift calculation from your article's Equation (2):
     // Drift f_e = [term(t2) - term(t1)] / [c_A(t_2) - c_A(t_1)]
     // where term(t) = c_A(t) - c_B(t')
 
     const int reg_size = Traits<SPTP>::SHIFT_REGISTER_SIZE;
 
-    // Load synchronization data for the peer
-    SyncData& data = _sync_data[peer_mac];
+    // Load synchronization data
+    SyncData& data = _sync_data;
 
     // Need at least 2 samples to calculate drift
     if (data.sample_count < 2) {
-        std::cout << "[SPTP] Not enough samples to calculate drift for " << peer_mac.to_string() << std::endl;
+        std::cout << "[SPTP] Not enough samples to calculate drift for RSU" << std::endl;
         return;
     }
 
@@ -198,14 +191,6 @@ void SPTP::sync_clock(Ethernet::Address peer_mac) {
     double peer_drift = numerator / denominator;
     double ppm_drift = peer_drift * 1'000'000; // Convert to parts-per-million
 
-    // ----------------------------------------------------------------------------------------
-    // [TEMP] TESTING: Apply a simple low-pass filter to smooth the drift value
-    const double filter_weight = 0.001;
-    data.filtered_drift = (filter_weight * peer_drift) + ((1.0 - filter_weight) * data.filtered_drift);
-    // Only print and apply the new filtered drift
-    std::cout << "[SPTP] === Clock Sync (" << peer_mac.to_string() << ") === Filtered Drift: "
-              << data.filtered_drift * 1'000'000 << " ppm." << std::endl;
-
     if (have_synced){
         // [TEMP] Here we would apply the drift correction to our local clock.
     }
@@ -229,7 +214,6 @@ void SPTP::periodic_sync() {
     packet.new_flag = 0;
 
     unsigned int packet_size = sizeof(MessagePacket);
-
 
     while (true){
         std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));

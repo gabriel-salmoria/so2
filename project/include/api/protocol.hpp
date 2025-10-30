@@ -98,15 +98,15 @@ private:
         (void)prot;
         Buffer buf = buf_ptr; // Obtém o AbstractBuffer* real
 
+        if (static_cast<DerivedProtocol*>(this)->process_internally(buf)) {
+            // The packet was handled (and freed) by the derived class.
+            return;
+        }
+
         // Agora usamos os métodos da interface para aceder ao payload.
         void* payload = buf->get_payload_ptr();
         if (!payload) {
             _nic->free(buf);
-            return;
-        }
-
-        if (static_cast<DerivedProtocol*>(this)->process_internally(buf)) {
-            // The packet was handled (and freed) by the derived class.
             return;
         }
 

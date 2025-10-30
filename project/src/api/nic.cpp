@@ -5,6 +5,7 @@
 #include "api/shared_memory_engine.hpp"
 #include "api/raw_socket_engine.hpp"
 #include "helpers/packets.hpp"
+#include "helpers/timing_buffer.hpp"
 
 // --- Construtor e Destrutor ---
 
@@ -55,24 +56,15 @@ void NIC::receive_thread_loop() {
 
             if (_engine == dynamic_cast<RawSocketEngine*>(_engine)) {
                 
-                // Aloca um NOVO buffer para a cópia
-                Buffer sptp_copy = _engine->alloc(Address(), 0, buf->get_payload_size()); 
-                
-                if (sptp_copy) {
-                    // Copia os metadados do buffer original para a cópia
-                    //[TEMP] ACHO QUE SÓ PRECISA DO SOURCE E TIMESTAMP, MAS VE NA HORA DE FZR O SYNC
-                    sptp_copy->set_source_mac(buf->get_source_mac());
-                    sptp_copy->set_timestamp(buf->get_timestamp());
-                    sptp_copy->set_ether_type(buf->get_ether_type());
-                    sptp_copy->set_payload_size(buf->get_payload_size());
+                // Get the data from the real buffer
+                long long ts = buf->get_timestamp();
+                Ethernet::Address mac = buf->get_source_mac();
 
-                    // Copia o payload (Esta é uma operação custosa, mas necessária)
-                    memcpy(sptp_copy->get_payload_ptr(), buf->get_payload_ptr(), buf->get_payload_size());
+                // Create the "fake" heap-allocated wrapper
+                AbstractBuffer* timing_buf = new TimingBufferWrapper(ts, mac);
 
-                    // Envia a CÓPIA para o canal SPTP (0x88B5)
-                    // O SPTP agora é "dono" do buffer 'sptp_copy'.
-                    Observed::notify(Ethernet::SPTP, sptp_copy); 
-                }
+                // Notify SPTP with the fake buffer
+                Observed::notify(Ethernet::SPTP, timing_buf);                 
             }
 
             // Enviamos o buffer original para os verdadeiros interessados
