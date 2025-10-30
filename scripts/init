@@ -46,6 +46,8 @@ mv /src/lib/* /lib/
 COMPONENTS_DIR=src/target/components
 SIMULATION_TIME=20
 
+VM_ROLE=$(cat /proc/cmdline | sed -n 's/.*vm_role=\([^ ]*\).*/\1/p')
+
 
 # run the gateway first, let the memory be allocated and defined.
 ./$COMPONENTS_DIR/gateways/gateway/main &
@@ -53,11 +55,28 @@ echo "[BOOT] gateway launched"
 sleep 1
 
 
-# Find all executables named "main", excluding anything under "gateways"
-for bin in $(find "$COMPONENTS_DIR" -path "$COMPONENTS_DIR/gateways" -prune -o -type f -executable -name "main" -print); do
-    echo "[BOOT] Launching $bin ..."
-    "$bin" &
-done
+if [ "$VM_ROLE" = "RSU" ]; then
+    # --- RSU VM ---
+    echo "[BOOT] RSU Role Detected. Launching RSU Time Controller..."
+    # Launch *only* the new RSU controller
+    # (Update this path if you place your new component elsewhere)
+    ./$COMPONENTS_DIR/controllers/rsu_time_controller/main &
+
+else
+    # --- NORMAL VM ---
+    echo "[BOOT] NODE Role Detected. Launching normal components..."
+    
+    # Find all executables named "main", EXCLUDING gateways AND the new rsu_controller
+    # (Update the -path "$COMPONENTS_DIR/controllers" if needed)
+    for bin in $(find "$COMPONENTS_DIR" \
+        -path "$COMPONENTS_DIR/gateways" -prune -o \
+        -path "$COMPONENTS_DIR/controllers" -prune -o \
+        -type f -executable -name "main" -print); 
+    do
+        echo "[BOOT] Launching $bin ..."
+        "$bin" &
+    done
+fi
 
 
 # wait for clean exit

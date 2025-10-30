@@ -30,13 +30,51 @@ boot_multiple_machines() {
         mkdir -p logs
     fi
 
-    echo "[BOOT] Starting qemu with $1 machines..."
-
+    echo "[BOOT] Starting qemu with $1 machines (1 RSU + $((n-1)) Nodes)..."
 
     pids=()
 
-    for i in $(seq 0 $((n-1))); do
+    # --- RSU (VM 0) LAUNCH ---
+    # Manually launch the RSU (VM 0) with the static MAC and RSU role
+    local i=0
+    local mac="52:54:00:12:34:00"
+    local role_append="initrd=/init vm_role=RSU" # <-- Special role for RSU
+
+    cmd="qemu-system-riscv64 \
+        -machine virt \
+        -nographic \
+        -monitor unix:/tmp/qemu-$i.monitor,server,nowait \
+        -m 128M \
+        -kernel Image \
+        -initrd initramfs.cpio \
+        -append \"$role_append\" \
+        -icount shift=0,align=on \
+        -netdev socket,id=vlan0,mcast=230.0.0.1:1234 \
+        -device virtio-net,id=eth0,netdev=vlan0,mac=$mac"
+
+    if [ "$INTERACTIVE_MODE" = "1" ]; then
+        # ... (check tmux) ...
+        if ! command -v tmux >/dev/null 2>&1; then
+            echo "tmux is not installed."
+            return 1
+        fi
+        if ! tmux info &>/dev/null; then
+            echo "Error: tmux is not running. Start it first."
+            return 1
+        fi
+        tmux new-window -n "vm-RSU" bash -c "$cmd" # <-- Changed name to vm-RSU
+    else
+        eval $cmd &> "logs/vm_0.log" & 
+        pids+=($!)
+    fi
+    
+    sleep 0.1
+
+    # --- NORMAL NODES (VM 1 to n-1) LAUNCH ---
+    # Loop starts from 1 now
+    for i in $(seq 1 $((n-1))); do
         mac=$(printf "52:54:00:12:34:%02x" "$i")
+        role_append="initrd=/init vm_role=NODE" # <-- Normal role for other VMs
 
         cmd="qemu-system-riscv64 \
             -machine virt \
@@ -45,24 +83,15 @@ boot_multiple_machines() {
             -m 128M \
             -kernel Image \
             -initrd initramfs.cpio \
-            -append \"initrd=/init\" \
+            -append \"$role_append\" \
             -icount shift=0,align=on \
             -netdev socket,id=vlan0,mcast=230.0.0.1:1234 \
             -device virtio-net,id=eth0,netdev=vlan0,mac=$mac"
 
         if [ "$INTERACTIVE_MODE" = "1" ]; then
-            # check tmux
-            if ! command -v tmux >/dev/null 2>&1; then
-                echo "tmux is not installed."
-                return 1
-            fi
-            if ! tmux info &>/dev/null; then
-                echo "Error: tmux is not running. Start it first."
-                return 1
-            fi
             tmux new-window -n "vm-$i" bash -c "$cmd"
         else
-            $cmd &> "logs/vm_$i.log" &
+            eval $cmd &> "logs/vm_$i.log" &
             pids+=($!)
         fi
 
