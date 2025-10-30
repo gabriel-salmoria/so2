@@ -71,6 +71,10 @@ RawSocketEngine::RawSocketEngine() {
 
     _mac_address = get_self_mac_address();
 
+    // Printa o mac
+    std::cout << "[RawSocketEngine] Initialized on interface 'eth0' with MAC: "
+              << _mac_address.to_string() << std::endl;
+
     for (unsigned int i = 0; i < NUM_BUFFERS; i++){
          new (&_buffer_pool[i]) EthernetFrameBuffer();
     }

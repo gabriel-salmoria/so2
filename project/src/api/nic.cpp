@@ -7,8 +7,10 @@
 #include "helpers/packets.hpp"
 #include "helpers/timing_buffer.hpp"
 
-// --- Construtor e Destrutor ---
+const Ethernet::Address group_leader_mac = {{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
 
+
+// --- Construtor e Destrutor ---
 NIC::NIC(Engine* engine)
     // A lista de inicialização de membros
     // Inicializa os membros da classe antes do corpo do construtor ser executado.
@@ -55,16 +57,17 @@ void NIC::receive_thread_loop() {
             Protocol_Number proto = buf->get_ether_type();
 
             if (_engine == dynamic_cast<RawSocketEngine*>(_engine)) {
-                
-                // Get the data from the real buffer
-                long long ts = buf->get_timestamp();
+                // Get the source MAC address
                 Ethernet::Address mac = buf->get_source_mac();
 
-                // Create the "fake" heap-allocated wrapper
-                AbstractBuffer* timing_buf = new TimingBufferWrapper(ts, mac);
-
-                // Notify SPTP with the fake buffer
-                Observed::notify(Ethernet::SPTP, timing_buf);                 
+                // Only sync with group leader
+                if (mac == group_leader_mac) {
+                    // Extract timestamp and create TimingBufferWrapper
+                    long long ts = buf->get_timestamp();
+                    AbstractBuffer* timing_buf = new TimingBufferWrapper(ts, mac);
+                    // Notify SPTP with the fake buffer
+                    Observed::notify(Ethernet::SPTP, timing_buf);     
+                }            
             }
 
             // Enviamos o buffer original para os verdadeiros interessados

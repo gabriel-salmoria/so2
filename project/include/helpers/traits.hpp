@@ -27,6 +27,7 @@ struct Traits<NIC> {
     static const unsigned int SEND_BUFFERS = 64; // Example: 16 buffers for sending
     static const unsigned int RECEIVE_BUFFERS = 64; // Example: 16 buffers for receiving
 };
+
 template<>
 struct Traits<RT_CSVP> {
     // Define o número de protocolo Ethernet que a NIC deve escutar
