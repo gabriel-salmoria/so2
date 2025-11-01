@@ -12,9 +12,6 @@ inline constexpr DataType SPEED_INTEREST           = 5;
 
 inline constexpr DataType TIME_SYNC_REQUEST        = 10;
 
-// --- RSU Heartbeat Types ---
-inline constexpr DataType RSU_HEARTBEAT            = 20;
-inline constexpr DataType RSU_HEARTBEAT_INTEREST   = 21;
 
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;

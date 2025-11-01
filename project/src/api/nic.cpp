@@ -53,34 +53,19 @@ void NIC::receive_thread_loop() {
         int bytes_read = _engine->receive(buf);
 
         if (bytes_read > 0) {
-            // 4. Inspeciona o frame para descobrir o número do protocolo
-            Protocol_Number proto = buf->get_ether_type();
+            // 3. Inspeciona o frame para descobrir o número do protocolo
+            Protocol_Number proto = buf->get_ether_type(); //
 
-            if (_engine == dynamic_cast<RawSocketEngine*>(_engine)) {
-                // Get the source MAC address
-                Ethernet::Address mac = buf->get_source_mac();
+            // 4. Notifica *qualquer* protocolo que esteja observando (incluindo SPTP).
+            //    O SPTP::process_internally agora receberá o buffer original.
+            bool delivered = Observed::notify(proto, buf); //
 
-                // Only sync with group leader
-                if (mac == group_leader_mac) {
-                    // Extract timestamp and create TimingBufferWrapper
-                    long long ts = buf->get_timestamp();
-                    AbstractBuffer* timing_buf = new TimingBufferWrapper(ts, mac);
-                    // Notify SPTP with the fake buffer
-                    Observed::notify(Ethernet::SPTP, timing_buf);     
-                }            
-            }
-
-            // Enviamos o buffer original para os verdadeiros interessados
-            bool delivered = false; 
-
-            if (proto != Ethernet::SPTP) { // Garantimos que o SPTP não receba duas vezes
-                delivered = Observed::notify(proto, buf);
-            } 
-            else {}
-
-            // Se nenhum observer estava escutando ou o destino era o próprio SPTP, nós devemos liberar o buffer original.
-            if (!delivered) {
-                _engine->free(buf);
+            // 5. Se *nenhum* protocolo (nem SPTP, nem RT_CSVP) estava
+            //    observando este 'proto', nós liberamos o buffer.
+            //    Se 'delivered' for true, o protocolo (SPTP) é agora
+            //    responsável por chamar free().
+            if (!delivered) { //
+                _engine->free(buf); //
             }
         }
         else {

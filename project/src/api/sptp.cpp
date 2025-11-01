@@ -44,6 +44,7 @@ void SPTP::periodic_sync_master() {
         // pois já fizemos isso manualmente no payload)
         _raw_socket_nic->send(buf);
         _raw_socket_nic->free(buf);
+        std::cout << "[SPTP Mestre] Buffer liberado." << std::endl; // <-- ADICIONE ISSO
     }
 }
 
