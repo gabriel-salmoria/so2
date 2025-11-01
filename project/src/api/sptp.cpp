@@ -1,33 +1,47 @@
-
-#include <arpa/inet.h> // For htons, ntohs
-#include <chrono>
-#include <cstring>     // For memcpy
-#include <iostream>
-#include <cmath>       // For std::abs
-#include <limits>      // For std::numeric_limits
-#include <ratio>
-#include <thread>
-
 #include "api/sptp.hpp"
 #include "helpers/traits.hpp"
+
+#include <arpa/inet.h> 
+#include <chrono>
+#include <cstring>     
+#include <iostream>
+#include <cmath>       
+#include <limits>      
+#include <ratio>
+#include <thread>
+#include <sys/timex.h>  // Para adjtimex()
+#include <stdio.h>      // Para perror()
+#include <cmath>        // Para std::abs() e llround()
+#include <limits>       // Para std::numeric_limits<>
+#include <cstring>      // Para std::memset()
 
 // [TEMP] Remember to send sync requests to peers if network is silent for too long! THIS LOGIC IS NOT YET IMPLEMENTED!
 
 // This constructor is only attached to the raw socket NIC.
 SPTP::SPTP(NIC* raw_socket_nic)
-    : Protocol<NIC, SPTP>(raw_socket_nic, Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER), // Pass raw_socket_nic to base
-      _raw_socket_nic(raw_socket_nic)
+    : Protocol<NIC, SPTP>(raw_socket_nic, Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER),
+      _raw_socket_nic(raw_socket_nic),
+      _sync_data(), // Inicializa a struct de dados do mestre
+      last_msg_timestamp(0),
+      have_synced(false) // Começamos sem sincronia
 {
     if (!_raw_socket_nic) {
-        // This should not be null, as Communicator checks first.
         throw std::invalid_argument("SPTP: The raw_socket_nic cannot be null.");
     }
-    // Start the periodic sync thread
+    
+    // Inicia a thread que verifica timeouts de sincronia
     periodic_sync_thread = std::thread([this]() { this->periodic_sync(); });
     periodic_sync_thread.detach();
+}
 
-    // Start the data sync structure
-    _sync_data = SyncData();
+SPTP::~SPTP() {
+    // [TODO: Você deve implementar uma finalização limpa da thread]
+    // Por exemplo, usando um std::atomic<bool> _running = false;
+    // e então chamando periodic_sync_thread.join();
+
+    if (periodic_sync_thread.joinable()) {
+         periodic_sync_thread.detach();
+    }
 }
 
 // Implementation of the send method with routing logic
@@ -116,42 +130,53 @@ void SPTP::free(Buffer buf, Address addr) {
 }
 
 bool SPTP::process_internally(Buffer buf) {
-    // Save time of receive as soon as possible
+    // Salva o tempo de recebimento o mais rápido possível
     long long t2_receiver_timestamp_cB = now_us(); // This is c_B(t')
 
     if (!buf) {
         return false;
     }
 
-    // Read incoming timestamp and source MAC
+    // Lê os dados do pacote
     long long t1_sender_timestamp_cA = buf->get_timestamp(); // This is c_A(t)
     Ethernet::Address src_mac = buf->get_source_mac();
 
-    // We delete because this is a timing-only buffer, not from a pool
-    delete buf;
-
-    // Calculate offset (only offsets are used in delay calculation)
-    long long new_sample_value = t1_sender_timestamp_cA - t2_receiver_timestamp_cB;
-
-    // Writes new sample pair into the ring buffer
-    _sync_data.samples[_sync_data.current_index].sample_value = new_sample_value;
-    _sync_data.samples[_sync_data.current_index].sender_time_cA = t1_sender_timestamp_cA;
-
-    // Advances the index in a circular manner
-    _sync_data.current_index = (_sync_data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
-
-    // Makes sure we know how many samples we have (up to the size of the register)
-    if (_sync_data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
-        _sync_data.sample_count++;
+    // --- LÓGICA DE MESTRE-ESCRAVO ---
+    // SÓ processamos pacotes vindos do Mestre.
+    // Ignoramos todos os outros (ex: de outros escravos).
+    if (src_mac != MASTER_MAC) {
+        std::cout << "[SPTP] Ignorando pacote de " << src_mac.to_string() 
+                  << ". Não é o Mestre." << std::endl;
+        _raw_socket_nic->free(buf); // Libera o buffer
+        return true; // Pacote "manuseado" (ignorado)
     }
 
-    // We log the new (c_A - c_B) sample value
-    std::cout << "[SPTP] Sample (t1-t2): " << new_sample_value
-              << ", Sender Time (t1): " << t1_sender_timestamp_cA << std::endl;
+    // Se chegamos aqui, o pacote é do Mestre.
+    // Atualiza o timestamp da última mensagem recebida.
+    last_msg_timestamp = t2_receiver_timestamp_cB;
 
-    sync_clock(); // Actually sync clock after processing new sample
+    // Calcula o offset (valor da amostra)
+    long long new_sample_value = t1_sender_timestamp_cA - t2_receiver_timestamp_cB;
 
-    return true; // Packet handled, ignore further processing
+    // Pega os dados do *único* mestre que rastreamos
+    SyncData& data = _sync_data;
+
+    // Insere a nova amostra no registrador circular
+    data.samples[data.current_index].sample_value = new_sample_value;
+    data.samples[data.current_index].sender_time_cA = t1_sender_timestamp_cA;
+    data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
+
+    if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
+        data.sample_count++;
+    }
+
+    // Libera o buffer (movido da v2)
+    _raw_socket_nic->free(buf);
+
+    // Chama o sync_clock (sem MAC, pois só há 1)
+    sync_clock(); 
+
+    return true; // Pacote manuseado
 }
 
 void SPTP::sync_clock() {
@@ -159,69 +184,155 @@ void SPTP::sync_clock() {
     // Drift f_e = [term(t2) - term(t1)] / [c_A(t_2) - c_A(t_1)]
     // where term(t) = c_A(t) - c_B(t')
 
+const double MAX_REASONABLE_DRIFT_PPM = 500.0;
+    const double ADJTIMEX_THRESHOLD_PPM = 0.01;
+    const double ADJTIMEX_SCALE = 65536.0;
+    const double FILTER_WEIGHT = 0.001;
+    
+    // --- Fim das Constantes ---
+
     const int reg_size = Traits<SPTP>::SHIFT_REGISTER_SIZE;
 
-    // Load synchronization data
+    // Carrega os dados do *Mestre* (membro da classe)
     SyncData& data = _sync_data;
 
-    // Need at least 2 samples to calculate drift
+    // Precisa de 2 amostras para calcular
     if (data.sample_count < 2) {
-        std::cout << "[SPTP] Not enough samples to calculate drift for RSU" << std::endl;
+        std::cout << "[SPTP] Amostras insuficientes do Mestre para calcular drift: " << data.sample_count << std::endl;
         return;
     }
 
-    // Get the two most recent samples (Using the article's t1 and t2 notation)
-    int idx_t2 = (data.current_index - 1 + reg_size) % reg_size; // Most recent (t2)
-    int idx_t1 = (data.current_index - 2 + reg_size) % reg_size; // Previous (t1)
+    // (Lógica da v2) Ativação da Sincronização
+    if (!have_synced) {
+        if (data.sample_count >= reg_size) {
+            std::cout << "[SPTP] === Sincronização ATIVADA (" << data.sample_count << " amostras). Aplicando drift ao kernel. ===" << std::endl;
+            have_synced = true; 
+        } else {
+            // Agora este log não vai mais pular, pois 'data' é sempre a mesma
+            std::cout << "[SPTP] Coletando amostras para estabilizar (" 
+                      << data.sample_count << "/" << reg_size << ")" << std::endl;
+        }
+    }
 
+    // (Lógica da v2) Pega as duas últimas amostras
+    int idx_t2 = (data.current_index - 1 + reg_size) % reg_size;
+    int idx_t1 = (data.current_index - 2 + reg_size) % reg_size;
     SyncSample sample_t1 = data.samples[idx_t1];
     SyncSample sample_t2 = data.samples[idx_t2];
 
-    // Calculate numerator and denominator from our formula
+    // (Lógica da v2) Calcula o drift
     double numerator = sample_t2.sample_value - sample_t1.sample_value;
     double denominator = static_cast<double>(sample_t2.sender_time_cA - sample_t1.sender_time_cA);
 
-    // Avoid division by zero, though sender times should be different.
-    // [TEMP] We should test without this condition too, to see if it is really necessary.
-    //if (std::abs(denominator) < 1.0) { // < 1 microsecond
-    //    return;
-    //}
+    if (std::abs(denominator) < 1.0) {
+        std::cout << "[SPTP] Denominador de drift muito pequeno. Ignorando amostra." << std::endl;
+        return;
+    }
 
-    // Now we finally calculate the drift
-    double peer_drift = numerator / denominator;
-    double ppm_drift = peer_drift * 1'000'000; // Convert to parts-per-million
+    double peer_drift_ratio = numerator / denominator;
+    double peer_drift_ppm = peer_drift_ratio * 1'000'000.0;
 
-    if (have_synced){
-        // [TEMP] Here we would apply the drift correction to our local clock.
+    // (Lógica da v2) Proteção contra Outliers
+    if (std::abs(peer_drift_ppm) > MAX_REASONABLE_DRIFT_PPM) {
+        std::cout << "[SPTP] === Alerta: Drift extremo detectado (" << peer_drift_ppm 
+                  << " ppm). Ignorando amostra (outlier). ===" << std::endl;
+        return; // Ignora esta amostra completamente
+    } else {
+        // --- PRINT ADICIONADO ---
+        // Se a amostra NÃO é um outlier, ela foi aceita.
+        std::cout << "[SPTP] Amostra válida aceita. Drift: " << peer_drift_ppm << " ppm." << std::endl;
+        // --- FIM DO PRINT ---
+    }
+
+    // (Lógica da v2) "Aquecimento" (Priming) e Filtro IIR
+    if (!data.is_filter_primed) {
+        data.filtered_drift_ratio = peer_drift_ratio;
+        data.is_filter_primed = true;
+        std::cout << "[SPTP] Filtro aquecido com o primeiro drift: " << peer_drift_ppm << " ppm." << std::endl;
+    } else {
+        data.filtered_drift_ratio = (FILTER_WEIGHT * peer_drift_ratio) + 
+                                    ((1.0 - FILTER_WEIGHT) * data.filtered_drift_ratio);
+    }
+
+    double current_filtered_ppm = data.filtered_drift_ratio * 1'000'000.0;
+
+    // (Lógica da v2) Bloco de Ajuste do Kernel (adjtimex)
+    if (have_synced) {
+        double drift_diff_ppm = std::abs(current_filtered_ppm - data.last_applied_drift_ppm);
+        
+        // (Lógica da v2) Threshold (Dead-band)
+        if (drift_diff_ppm < ADJTIMEX_THRESHOLD_PPM) {
+            std::cout << "[SPTP] Drift estável (" << current_filtered_ppm 
+                      << " ppm). Mudança (" << drift_diff_ppm 
+                      << " ppm) abaixo do threshold. Sem ajuste." << std::endl;
+            return; 
+        }
+        
+        std::cout << "[SPTP] === Ajuste de Clock (Mestre) ===" << std::endl;
+        std::cout << "[SPTP] Mudança de drift: " << drift_diff_ppm << " ppm. Aplicando novo valor: "
+                  << current_filtered_ppm << " ppm." << std::endl;
+
+        // (Lógica da v2) Preparar e Chamar adjtimex
+        double freq_scaled_double = current_filtered_ppm * ADJTIMEX_SCALE;
+        long long freq_ll = llround(freq_scaled_double);
+        const long long TX_FREQ_MIN = std::numeric_limits<long>::min();
+        const long long TX_FREQ_MAX = std::numeric_limits<long>::max();
+
+        if (freq_ll < TX_FREQ_MIN) freq_ll = TX_FREQ_MIN;
+        if (freq_ll > TX_FREQ_MAX) freq_ll = TX_FREQ_MAX;
+
+        struct timex tx;
+        std::memset(&tx, 0, sizeof(tx));
+        tx.modes = ADJ_FREQUENCY;
+        tx.freq = static_cast<long>(freq_ll);
+
+        int rc = adjtimex(&tx);
+        if (rc < 0) {
+            perror("[SPTP] Erro ao chamar adjtimex");
+        } else {
+            data.last_applied_drift_ppm = current_filtered_ppm;
+            std::cout << "[SPTP] Ajuste aplicado. tx.freq(scaled)=" << tx.freq 
+                      << ". adjtimex retornou estado=" << rc << std::endl;
+        }
     }
 }
 
+/**
+ * @brief Thread de timeout (baseada na sua "correção" da v2, que está correta)
+ */
 void SPTP::periodic_sync() {
     long long check_time_us = Traits<SPTP>::SYNC_CHECK_INTERVAL_US;
     long long max_no_sync_time_us = Traits<SPTP>::MAX_NO_SYNC_TIME_US;
 
     MessagePacket packet;
-
-    for (int i = 0; i < 6; i++) {
-        packet.sender_mac[i] = 0;
-        packet.receiver_mac[i] = 0;
-    }
-
-    packet.sender_port = 0;
-    packet.receiver_port = 0;
-
+    std::memset(&packet, 0, sizeof(packet)); // Zera o pacote
     packet.data_type = TIME_SYNC_REQUEST;
-    packet.new_flag = 0;
-
     unsigned int packet_size = sizeof(MessagePacket);
 
     while (true){
         std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));
         long long now = now_us();
+
+        // Esta é a sua lógica correta de timeout da v2
         if (last_msg_timestamp + max_no_sync_time_us <= now){
-            have_synced = true;
-            std::cout << "[SPTP] No sync messages received for " << max_no_sync_time_us << " us. Sending sync request broadcast." << std::endl;
-            Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
+            
+            // Se já estávamos sincronizados, perdemos a sincronia.
+            if (have_synced){
+                std::cout << "[SPTP] Timeout: perdemos a sincronização com o Mestre. Requisitando..." << std::endl;
+                have_synced = false; // Desativa o adjtimex
+                _sync_data = SyncData(); // Reseta os dados do filtro
+            }
+
+            // Envia um broadcast pedindo sync (v1)
+            Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, 
+                                                Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, 
+                                                packet_size);
+            
+            // (Lógica da v2 para popular o buffer)
+            void* payload = buf->get_payload_ptr();
+            memcpy(payload, &packet, packet_size);
+            buf->set_payload_size(packet_size);
+
             _raw_socket_nic->send(buf);
             _raw_socket_nic->free(buf);
         }
