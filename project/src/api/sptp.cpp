@@ -16,6 +16,80 @@
 #include <cstring>      // Para std::memset()
 
 // [TEMP] Remember to send sync requests to peers if network is silent for too long! THIS LOGIC IS NOT YET IMPLEMENTED!
+const Ethernet::Address MASTER_MAC = {{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
+
+void SPTP::periodic_sync_master() {
+    long long master_period_us = 100000; // Envia um sync a cada 100ms
+    unsigned int payload_size = sizeof(long long); // Vamos enviar o timestamp (t1)
+
+    while (true) {
+        std::this_thread::sleep_for(std::chrono::microseconds(master_period_us));
+
+        // 1. Aloca um buffer SPTP com espaço para o timestamp
+        Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, 
+                                            Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, 
+                                            payload_size); 
+        
+        if (!buf) {
+            std::cerr << "[SPTP Mestre] Falha ao alocar buffer." << std::endl;
+            continue;
+        }
+
+        // 2. Captura t1 (tempo do Mestre) e o *ESCREVE* no payload
+        long long t1_sender_timestamp_cA = now_us();
+        memcpy(buf->get_payload_ptr(), &t1_sender_timestamp_cA, payload_size);
+        buf->set_payload_size(payload_size); // Define o tamanho do payload
+
+        // 3. Envia (o RawSocketEngine::send NÃO vai adicionar timestamp,
+        // pois já fizemos isso manualmente no payload)
+        _raw_socket_nic->send(buf);
+        _raw_socket_nic->free(buf);
+    }
+}
+
+void SPTP::periodic_sync_slave() {
+    long long check_time_us = Traits<SPTP>::SYNC_CHECK_INTERVAL_US;
+    long long max_no_sync_time_us = Traits<SPTP>::MAX_NO_SYNC_TIME_US;
+
+    MessagePacket packet;
+    std::memset(&packet, 0, sizeof(packet)); // Zera o pacote
+    packet.data_type = TIME_SYNC_REQUEST;
+    unsigned int packet_size = sizeof(MessagePacket);
+
+    // Dispara um request na inicialização
+    last_msg_timestamp = 0;
+
+    while (true){
+        std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));
+        long long now = now_us();
+
+        // Lógica de timeout correta
+        if (last_msg_timestamp + max_no_sync_time_us <= now){
+            
+            if (have_synced){
+                std::cout << "[SPTP Escravo] Timeout: perdemos a sincronização com o Mestre." << std::endl;
+                have_synced = false; // Desativa o adjtimex
+                _sync_data = SyncData(); // Reseta o filtro
+            }
+
+            // Envia um broadcast pedindo sync
+            std::cout << "[SPTP Escravo] Enviando sync request broadcast." << std::endl;
+            Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, 
+                                                Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, 
+                                                packet_size);
+            
+            if(buf) {
+                void* payload = buf->get_payload_ptr();
+                memcpy(payload, &packet, packet_size);
+                buf->set_payload_size(packet_size);
+                _raw_socket_nic->send(buf);
+                _raw_socket_nic->free(buf);
+            } else {
+                std::cerr << "[SPTP Escravo] Falha ao alocar buffer para sync request." << std::endl;
+            }
+        }
+    }
+}
 
 // This constructor is only attached to the raw socket NIC.
 SPTP::SPTP(NIC* raw_socket_nic)
@@ -28,9 +102,19 @@ SPTP::SPTP(NIC* raw_socket_nic)
     if (!_raw_socket_nic) {
         throw std::invalid_argument("SPTP: The raw_socket_nic cannot be null.");
     }
+    Ethernet::Address my_mac = _raw_socket_nic->address();
+
+    if (my_mac == MASTER_MAC) {
+        // Esta VM é o MESTRE
+        std::cout << "[SPTP] Iniciando em modo MESTRE." << std::endl;
+        periodic_sync_thread = std::thread(&SPTP::periodic_sync_master, this);
     
-    // Inicia a thread que verifica timeouts de sincronia
-    periodic_sync_thread = std::thread([this]() { this->periodic_sync(); });
+    } else {
+        // Esta VM é um ESCRAVO
+        std::cout << "[SPTP] Iniciando em modo ESCRAVO. Sincronizando com " << MASTER_MAC.to_string() << std::endl;
+        periodic_sync_thread = std::thread(&SPTP::periodic_sync_slave, this);
+    }
+    
     periodic_sync_thread.detach();
 }
 
@@ -130,53 +214,51 @@ void SPTP::free(Buffer buf, Address addr) {
 }
 
 bool SPTP::process_internally(Buffer buf) {
-    // Salva o tempo de recebimento o mais rápido possível
-    long long t2_receiver_timestamp_cB = now_us(); // This is c_B(t')
+    // Escravo captura t2 (seu tempo) o mais rápido possível
+    long long t2_receiver_timestamp_cB = now_us(); 
 
-    if (!buf) {
-        return false;
-    }
-
-    // Lê os dados do pacote
-    long long t1_sender_timestamp_cA = buf->get_timestamp(); // This is c_A(t)
+    if (!buf) return false;
     Ethernet::Address src_mac = buf->get_source_mac();
 
-    // --- LÓGICA DE MESTRE-ESCRAVO ---
-    // SÓ processamos pacotes vindos do Mestre.
-    // Ignoramos todos os outros (ex: de outros escravos).
+    // 1. Ignora pacotes que não são do Mestre
     if (src_mac != MASTER_MAC) {
-        std::cout << "[SPTP] Ignorando pacote de " << src_mac.to_string() 
-                  << ". Não é o Mestre." << std::endl;
-        _raw_socket_nic->free(buf); // Libera o buffer
-        return true; // Pacote "manuseado" (ignorado)
+        _raw_socket_nic->free(buf);
+        return true; 
     }
 
-    // Se chegamos aqui, o pacote é do Mestre.
-    // Atualiza o timestamp da última mensagem recebida.
-    last_msg_timestamp = t2_receiver_timestamp_cB;
+    // 2. Ignora pacotes "REQUEST" (que têm payload de MessagePacket)
+    // O pacote de SYNC *correto* tem exatamente o tamanho de um long long.
+    if (buf->get_payload_size() != sizeof(long long)) {
+        // std::cout << "[SPTP] Pacote do Mestre ignorado (tamanho " 
+        //           << buf->get_payload_size() << " B, esperado " 
+        //           << sizeof(long long) << " B)." << std::endl;
+        _raw_socket_nic->free(buf);
+        return true; // Ignora
+    }
 
-    // Calcula o offset (valor da amostra)
+    // 3. Se chegamos aqui, é um pacote de SYNC válido.
+    // Lemos t1 (tempo do Mestre) *DO PAYLOAD*.
+    long long t1_sender_timestamp_cA;
+    memcpy(&t1_sender_timestamp_cA, buf->get_payload_ptr(), sizeof(long long));
+    
+    // Atualiza o timestamp de timeout
+    last_msg_timestamp = t2_receiver_timestamp_cB;
+    
+    // Calcula o offset t1 - t2
     long long new_sample_value = t1_sender_timestamp_cA - t2_receiver_timestamp_cB;
 
-    // Pega os dados do *único* mestre que rastreamos
+    // Salva a amostra no registrador circular
     SyncData& data = _sync_data;
-
-    // Insere a nova amostra no registrador circular
     data.samples[data.current_index].sample_value = new_sample_value;
     data.samples[data.current_index].sender_time_cA = t1_sender_timestamp_cA;
     data.current_index = (data.current_index + 1) % Traits<SPTP>::SHIFT_REGISTER_SIZE;
+    if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) data.sample_count++;
 
-    if (data.sample_count < Traits<SPTP>::SHIFT_REGISTER_SIZE) {
-        data.sample_count++;
-    }
-
-    // Libera o buffer (movido da v2)
     _raw_socket_nic->free(buf);
-
-    // Chama o sync_clock (sem MAC, pois só há 1)
+    
+    // Chama a lógica de ajuste do relógio
     sync_clock(); 
-
-    return true; // Pacote manuseado
+    return true;
 }
 
 void SPTP::sync_clock() {
@@ -184,7 +266,7 @@ void SPTP::sync_clock() {
     // Drift f_e = [term(t2) - term(t1)] / [c_A(t_2) - c_A(t_1)]
     // where term(t) = c_A(t) - c_B(t')
 
-const double MAX_REASONABLE_DRIFT_PPM = 500.0;
+    const double MAX_REASONABLE_DRIFT_PPM = 500.0;
     const double ADJTIMEX_THRESHOLD_PPM = 0.01;
     const double ADJTIMEX_SCALE = 65536.0;
     const double FILTER_WEIGHT = 0.001;
@@ -300,41 +382,41 @@ const double MAX_REASONABLE_DRIFT_PPM = 500.0;
 /**
  * @brief Thread de timeout (baseada na sua "correção" da v2, que está correta)
  */
-void SPTP::periodic_sync() {
-    long long check_time_us = Traits<SPTP>::SYNC_CHECK_INTERVAL_US;
-    long long max_no_sync_time_us = Traits<SPTP>::MAX_NO_SYNC_TIME_US;
+// void SPTP::periodic_sync() {
+//     long long check_time_us = Traits<SPTP>::SYNC_CHECK_INTERVAL_US;
+//     long long max_no_sync_time_us = Traits<SPTP>::MAX_NO_SYNC_TIME_US;
 
-    MessagePacket packet;
-    std::memset(&packet, 0, sizeof(packet)); // Zera o pacote
-    packet.data_type = TIME_SYNC_REQUEST;
-    unsigned int packet_size = sizeof(MessagePacket);
+//     MessagePacket packet;
+//     std::memset(&packet, 0, sizeof(packet)); // Zera o pacote
+//     packet.data_type = TIME_SYNC_REQUEST;
+//     unsigned int packet_size = sizeof(MessagePacket);
 
-    while (true){
-        std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));
-        long long now = now_us();
+//     while (true){
+//         std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));
+//         long long now = now_us();
 
-        // Esta é a sua lógica correta de timeout da v2
-        if (last_msg_timestamp + max_no_sync_time_us <= now){
+//         // Esta é a sua lógica correta de timeout da v2
+//         if (last_msg_timestamp + max_no_sync_time_us <= now){
             
-            // Se já estávamos sincronizados, perdemos a sincronia.
-            if (have_synced){
-                std::cout << "[SPTP] Timeout: perdemos a sincronização com o Mestre. Requisitando..." << std::endl;
-                have_synced = false; // Desativa o adjtimex
-                _sync_data = SyncData(); // Reseta os dados do filtro
-            }
+//             // Se já estávamos sincronizados, perdemos a sincronia.
+//             if (have_synced){
+//                 std::cout << "[SPTP] Timeout: perdemos a sincronização com o Mestre. Requisitando..." << std::endl;
+//                 have_synced = false; // Desativa o adjtimex
+//                 _sync_data = SyncData(); // Reseta os dados do filtro
+//             }
 
-            // Envia um broadcast pedindo sync (v1)
-            Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, 
-                                                Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, 
-                                                packet_size);
+//             // Envia um broadcast pedindo sync (v1)
+//             Buffer buf = _raw_socket_nic->alloc(Ethernet::BROADCAST, 
+//                                                 Traits<SPTP>::ETHERNET_PROTOCOL_NUMBER, 
+//                                                 packet_size);
             
-            // (Lógica da v2 para popular o buffer)
-            void* payload = buf->get_payload_ptr();
-            memcpy(payload, &packet, packet_size);
-            buf->set_payload_size(packet_size);
+//             // (Lógica da v2 para popular o buffer)
+//             void* payload = buf->get_payload_ptr();
+//             memcpy(payload, &packet, packet_size);
+//             buf->set_payload_size(packet_size);
 
-            _raw_socket_nic->send(buf);
-            _raw_socket_nic->free(buf);
-        }
-    }
-}
+//             _raw_socket_nic->send(buf);
+//             _raw_socket_nic->free(buf);
+//         }
+//     }
+// }

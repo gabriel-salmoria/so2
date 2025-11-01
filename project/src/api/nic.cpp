@@ -122,3 +122,19 @@ void NIC::free(Buffer buf) {
         _engine->free(buf);
     }
 }
+
+Ethernet::Address NIC::address() const {
+    // Tenta fazer o cast do nosso ponteiro de Engine genérico
+    // para um ponteiro de RawSocketEngine.
+    RawSocketEngine* raw_engine = dynamic_cast<RawSocketEngine*>(_engine);
+
+    if (raw_engine) {
+        // Sucesso! A engine é um RawSocketEngine.
+        // Podemos chamar com segurança a função dele.
+        return raw_engine->get_self_mac_address();
+    }
+
+    // Se o cast falhar (ex: a engine é uma SharedMemoryEngine),
+    // retornamos um endereço MAC nulo (padrão).
+    return Ethernet::Address();
+}

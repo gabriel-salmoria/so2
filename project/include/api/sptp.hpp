@@ -1,6 +1,5 @@
 #pragma once
 
-#include <map>
 #include <array>
 #include <thread>
 #include <cstring> // Para std::memset
@@ -68,7 +67,8 @@ public:
 
     // --- Métodos de Sincronização ---
     void sync_clock();
-    void periodic_sync();
+    void periodic_sync_slave();
+    void periodic_sync_master();
 
 private:
     NIC* _raw_socket_nic;

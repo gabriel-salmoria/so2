@@ -70,6 +70,7 @@ public:
         Observed::detach(obs, prot);
     }
 
+    Ethernet::Address address() const;
 private:
     // A função que executa em loop na thread dedicada de recebimento (_receive_thread)
     void receive_thread_loop();
