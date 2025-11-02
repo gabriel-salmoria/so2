@@ -11,7 +11,7 @@ inline constexpr DataType ACCELERATION_INTEREST    = 4;
 inline constexpr DataType SPEED_INTEREST           = 5;
 
 inline constexpr DataType TIME_SYNC_REQUEST        = 10;
-
+inline constexpr DataType TIME_SYNC_MASTER         = 11;
 
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;
@@ -35,19 +35,6 @@ struct MessagePacket {
 
     DataType data_type;
     Data data;
-} __attribute__((packed));
-
-
-
-struct AppPacket {
-    uint8_t sender_mac[6];
-    uint8_t new_flag; // 1 se novo, 0 se já lido
-    int value;
-} __attribute__((packed));
-
-
-struct TimingPacket {
-    uint8_t sender_mac[6];
     long long timestamp;
 } __attribute__((packed));
 
@@ -73,7 +60,7 @@ struct DataInterest {
     DataInterest() : requester_port(0), period(0), last_msg_time(0) {
         std::memset(requester_mac, 0, 6);
     }
-    
+
     // copy constructor (necessary for std::vector)
     DataInterest(const DataInterest& other) = default;
 

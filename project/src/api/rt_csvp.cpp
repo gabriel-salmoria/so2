@@ -20,7 +20,7 @@ RT_CSVP::RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic)
     sem_init(&sleep_sem, 0, 5);
     // _timer_thread = std::thread(&RT_CSVP::timer_sleep, this);
 
-    _shm_nic->attach(this, Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER);
+    _shm_nic->attach(this, Ethernet::RT_CSVP);
     // The base class constructor already attached us to the shm_nic.
     // If the raw_socket_nic exists, we must also attach to it.
     if (_raw_socket_nic) {
@@ -153,4 +153,3 @@ void RT_CSVP::timer_sleep() {
         sem_post(&sleep_sem);
     }
 }
- 

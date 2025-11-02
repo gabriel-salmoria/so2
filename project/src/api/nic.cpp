@@ -54,20 +54,13 @@ void NIC::receive_thread_loop() {
 
         if (bytes_read > 0) {
             // 3. Inspeciona o frame para descobrir o número do protocolo
-            Protocol_Number proto = buf->get_ether_type(); //
+            Protocol_Number proto = buf->get_ether_type();
 
-            // std::cout << "[NIC] Pacote recebido. EtherType: " << std::hex << "0x" << proto << std::dec << std::endl;
+            bool delivered = Observed::notify(proto, buf);
 
-            // 4. Notifica *qualquer* protocolo que esteja observando (incluindo SPTP).
-            //    O SPTP::process_internally agora receberá o buffer original.
-            bool delivered = Observed::notify(proto, buf); //
 
-            // 5. Se *nenhum* protocolo (nem SPTP, nem RT_CSVP) estava
-            //    observando este 'proto', nós liberamos o buffer.
-            //    Se 'delivered' for true, o protocolo (SPTP) é agora
-            //    responsável por chamar free().
-            if (!delivered) { //
-                _engine->free(buf); //
+            if (!delivered) {
+                _engine->free(buf);
             }
         }
         else {

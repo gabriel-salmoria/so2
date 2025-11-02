@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 #include <iostream>
-#include <iomanip>  
+#include <iomanip>
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
@@ -16,6 +16,7 @@
 #include <chrono>
 
 #include "api/raw_socket_engine.hpp"
+#include "helpers/packets.hpp"
 
 // --- Inicialização do ponteiro estático ---
 RawSocketEngine* RawSocketEngine::_instance_for_handler = nullptr;
@@ -60,7 +61,7 @@ RawSocketEngine::RawSocketEngine() {
     struct sockaddr_ll socket_address;
     memset(&socket_address, 0, sizeof(socket_address));
     socket_address.sll_family = AF_PACKET;
-    socket_address.sll_protocol = htons(Ethernet::RT_CSVP);
+    socket_address.sll_protocol = htons(ETH_P_ALL);
     socket_address.sll_ifindex = _interface_index;
 
     // 4. Faz o bind do socket com a interface
@@ -115,20 +116,12 @@ int RawSocketEngine::receive(Buffer buf) {
 
         Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
 
-        // // --- LOG DE VERIFICAÇÃO (CORRIGIDO) ---
-        // // Lemos o EtherType diretamente do membro "protocol"
-        // unsigned short proto = ntohs(frame->protocol); 
-        
-        // std::cout << "[RawSocketEngine] PACOTE BRUTO RECEBIDO. "
-        //           << "EtherType: 0x" << std::hex << proto << std::dec
-        //           << ", Tamanho: " << bytes_read << " B, "
-        //           // Acessa o "mac_source" diretamente
-        //           << "MAC Origem: " << frame->mac_source.to_string() 
-        //           << std::endl;
-        // // --- FIM DO LOG ---
+        bool frame_sptp = (ntohs(frame->protocol) == Ethernet::SPTP);
+        bool frame_rt_csvp = (ntohs(frame->protocol) == Ethernet::RT_CSVP);
+
 
         // Se o pacote não for nosso, quebramos o loop para processá-lo.
-        if (frame->mac_source != _mac_address) {
+        if (frame->mac_source != _mac_address and (frame_sptp or frame_rt_csvp)) {
             break;
         }
         // Se for nosso, o loop continua e tentará ler o próximo pacote disponível.
@@ -148,7 +141,6 @@ int RawSocketEngine::receive(Buffer buf) {
     return bytes_read;
 }
 
-// ... (O resto do arquivo .cpp, como alloc, free, send, get_self_mac_address, permanece inalterado)
 
 Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
     {
@@ -205,22 +197,13 @@ int RawSocketEngine::send(Buffer buf) {
     dest_address.sll_ifindex = _interface_index;
     dest_address.sll_halen = ETH_ALEN;
 
-    auto tp = std::chrono::system_clock::now();
-    auto us = std::chrono::duration_cast<std::chrono::microseconds>(tp.time_since_epoch());
-    long long timestamp = us.count();
+    long long timestamp = now_us();
     concrete_buf->set_timestamp(timestamp);
 
     Ethernet::Address dest_mac = concrete_buf->get_destination_mac();
 
     memcpy(&dest_address.sll_addr, dest_mac.bytes, ETH_ALEN);
 
-// // --- LOG DE CONFIRMAÇÃO ADICIONADO ---
-//     unsigned short proto_no_buffer = concrete_buf->get_ether_type();
-//     std::cout << "[RawSocketEngine] PRESTES A ENVIAR PACOTE. "
-//               << "EtherType: 0x" << std::hex << proto_no_buffer << std::dec
-//               << ", Tamanho: " << concrete_buf->get_frame_size() << " B."
-//               << std::endl;
-//     // --- FIM DO LOG ---
 
     int bytes_sent = sendto(_socket_fd, concrete_buf->get_frame_ptr(), concrete_buf->get_frame_size(), 0,
                             (struct sockaddr*)&dest_address, sizeof(dest_address));
