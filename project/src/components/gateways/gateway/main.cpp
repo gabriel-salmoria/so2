@@ -3,6 +3,9 @@
 #include <iostream>
 #include <future> // Para manter o processo vivo
 
+#include "api/sptp.hpp"        
+#include "api/nic.hpp"
+
 int main() {
 
     try {

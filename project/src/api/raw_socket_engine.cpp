@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include <iostream>
+#include <iomanip>  
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
@@ -114,6 +115,18 @@ int RawSocketEngine::receive(Buffer buf) {
 
         Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
 
+        // // --- LOG DE VERIFICAÇÃO (CORRIGIDO) ---
+        // // Lemos o EtherType diretamente do membro "protocol"
+        // unsigned short proto = ntohs(frame->protocol); 
+        
+        // std::cout << "[RawSocketEngine] PACOTE BRUTO RECEBIDO. "
+        //           << "EtherType: 0x" << std::hex << proto << std::dec
+        //           << ", Tamanho: " << bytes_read << " B, "
+        //           // Acessa o "mac_source" diretamente
+        //           << "MAC Origem: " << frame->mac_source.to_string() 
+        //           << std::endl;
+        // // --- FIM DO LOG ---
+
         // Se o pacote não for nosso, quebramos o loop para processá-lo.
         if (frame->mac_source != _mac_address) {
             break;
@@ -200,6 +213,14 @@ int RawSocketEngine::send(Buffer buf) {
     Ethernet::Address dest_mac = concrete_buf->get_destination_mac();
 
     memcpy(&dest_address.sll_addr, dest_mac.bytes, ETH_ALEN);
+
+// // --- LOG DE CONFIRMAÇÃO ADICIONADO ---
+//     unsigned short proto_no_buffer = concrete_buf->get_ether_type();
+//     std::cout << "[RawSocketEngine] PRESTES A ENVIAR PACOTE. "
+//               << "EtherType: 0x" << std::hex << proto_no_buffer << std::dec
+//               << ", Tamanho: " << concrete_buf->get_frame_size() << " B."
+//               << std::endl;
+//     // --- FIM DO LOG ---
 
     int bytes_sent = sendto(_socket_fd, concrete_buf->get_frame_ptr(), concrete_buf->get_frame_size(), 0,
                             (struct sockaddr*)&dest_address, sizeof(dest_address));

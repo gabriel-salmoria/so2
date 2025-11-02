@@ -78,8 +78,8 @@ private:
      * @brief Define o MAC da VM que será o Mestre. 
      * !! IMPORTANTE: Mude este valor para o MAC real do seu Mestre (ex: vm_0) !!
      */
-    const Ethernet::Address MASTER_MAC = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x00 };
-
+    // const Ethernet::Address MASTER_MAC = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x00 };
+    const Ethernet::Address MASTER_MAC = {{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
     // --- Estado de Sincronização ---
     
     // Timestamp do último pacote VÁLIDO (do Mestre) que recebemos

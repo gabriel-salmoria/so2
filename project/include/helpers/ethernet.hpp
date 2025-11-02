@@ -11,8 +11,8 @@ public:
     using Protocol = uint16_t;
 
     enum EtherType : Protocol {
-        SPTP = 0x88B5, // Clock Synchronization Protocol
-        RT_CSVP = 0x88B6 // CRITICAL SYSTEM VEHICULAR PROTOCOL
+        SPTP = 0x88B6, // Clock Synchronization Protocol
+        RT_CSVP = 0x88B7 // CRITICAL SYSTEM VEHICULAR PROTOCOL
     };
 
     struct Address {

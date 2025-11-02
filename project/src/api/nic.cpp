@@ -56,6 +56,8 @@ void NIC::receive_thread_loop() {
             // 3. Inspeciona o frame para descobrir o número do protocolo
             Protocol_Number proto = buf->get_ether_type(); //
 
+            // std::cout << "[NIC] Pacote recebido. EtherType: " << std::hex << "0x" << proto << std::dec << std::endl;
+
             // 4. Notifica *qualquer* protocolo que esteja observando (incluindo SPTP).
             //    O SPTP::process_internally agora receberá o buffer original.
             bool delivered = Observed::notify(proto, buf); //
