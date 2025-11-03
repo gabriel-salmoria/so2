@@ -23,7 +23,7 @@ public:
     // Frees a buffer using the appropriate NIC.
     void free(Buffer buf, Address to);
 
-    bool process_internally(Buffer buf) {
+    bool process(Buffer buf) {
         (void)buf;    // Unused
         return false; // "Packet not handled, pass it up."
     }

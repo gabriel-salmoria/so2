@@ -23,7 +23,7 @@ public:
 
     // --- Implement Dummy Methods (to satisfy the interface) ---
     Ethernet::Address get_destination_mac() const override { return Ethernet::Address(); }
-    Ethernet::Protocol get_ether_type() const override { return Ethernet::SPTP; }
+    Ethernet::Protocol get_ether_type() const override { return Ethernet::PTP; }
     void* get_payload_ptr() override { return nullptr; }
     unsigned int get_payload_size() const override { return 0; }
     void set_destination_mac(const Ethernet::Address& addr) override {}

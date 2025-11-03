@@ -98,7 +98,7 @@ private:
         (void)prot;
         Buffer buf = buf_ptr; // Obtém o AbstractBuffer* real
 
-        if (static_cast<DerivedProtocol*>(this)->process_internally(buf)) {
+        if (static_cast<DerivedProtocol*>(this)->process(buf)) {
             // The packet was handled (and freed) by the derived class.
             return;
         }

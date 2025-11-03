@@ -116,7 +116,7 @@ int RawSocketEngine::receive(Buffer buf) {
 
         Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
 
-        bool frame_sptp = (ntohs(frame->protocol) == Ethernet::SPTP);
+        bool frame_sptp = (ntohs(frame->protocol) == Ethernet::PTP);
         bool frame_rt_csvp = (ntohs(frame->protocol) == Ethernet::RT_CSVP);
 
 

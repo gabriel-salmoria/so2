@@ -12,6 +12,8 @@ inline constexpr DataType SPEED_INTEREST           = 5;
 
 inline constexpr DataType TIME_SYNC_REQUEST        = 10;
 inline constexpr DataType TIME_SYNC_MASTER         = 11;
+inline constexpr DataType TIME_SYNC_DELAY_REQ      = 12;
+inline constexpr DataType TIME_SYNC_DELAY_RESP     = 13;
 
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;

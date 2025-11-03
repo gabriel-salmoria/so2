@@ -11,19 +11,28 @@ public:
     using Protocol = uint16_t;
 
     enum EtherType : Protocol {
-        SPTP = 0x88B5, // Clock Synchronization Protocol
+        PTP = 0x88B5, // Clock Synchronization Protocol
         RT_CSVP = 0x88B6 // CRITICAL SYSTEM VEHICULAR PROTOCOL
     };
 
     struct Address {
         uint8_t bytes[6];
 
-        // --- Mova as funções para DENTRO do struct Address ---
+        Address() = default;
+
+        void init(const uint8_t* src) {
+            std::memcpy(bytes, src, 6);
+        }
+
+        Address(const Address&) = default;
+        Address& operator=(const Address&) = default;
 
         // Compara este Address com outro para verificar igualdade.
         bool operator==(const Address& other) const {
             return memcmp(bytes, other.bytes, 6) == 0;
         }
+
+
 
         // O operador de desigualdade é simplesmente a negação do de igualdade.
         bool operator!=(const Address& other) const {
@@ -62,4 +71,3 @@ public:
     // Apenas a DECLARAÇÃO da constante estática
     static const Address BROADCAST;
 };
-
