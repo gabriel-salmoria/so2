@@ -42,6 +42,8 @@ echo "[BOOT] ip interface is up"
 # Move or symlink loader
 mv /src/lib/* /lib/
 
+
+
 # Directory where component binaries are stored inside the VM
 COMPONENTS_DIR=src/target/components
 SIMULATION_TIME=20

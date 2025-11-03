@@ -107,7 +107,7 @@ bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
 void PTP::master_sync() {
     std::cout << "[SPTP Mestre] Thread 'MasterSync' iniciada." << std::endl;
 
-    long long master_period_us = 100'000;
+    long long master_period_us = 500'000;
     int message_counter = 1;
 
     while (true) {
@@ -214,7 +214,7 @@ void PTP::delay_resp(MessagePacket* packet) {
 
 void PTP::update_clock() {
     static int counter = 0;
-    const int abrupt_interval = 20; // every 20 messages, apply a hard correction
+    const int abrupt_interval = 10;
 
     int idx = _sync_data.current_index;
     const SyncSample& s = _sync_data.samples[idx];
@@ -255,29 +255,7 @@ void PTP::update_clock() {
             perror("[SPTP Escravo] Erro ao ajustar relógio abruptamente");
         }
 
-        counter = 0; // reset
-    } else {
-        // Gradual correction using clock_adjtime
-        struct timex tx{};
-        tx.modes = ADJ_OFFSET | ADJ_FREQUENCY;
-
-        tx.time.tv_sec  = offset_us / 1'000'000;
-        tx.time.tv_usec = offset_us % 1'000'000;
-        if (tx.time.tv_usec < 0) {
-            tx.time.tv_usec += 1'000'000;
-            tx.time.tv_sec  -= 1;
-        }
-
-        double factor = 0.5; // proportional frequency adjustment
-        tx.freq = static_cast<long>(offset_us * factor * 65.536);
-
-        int ret = clock_adjtime(CLOCK_REALTIME, &tx);
-        if (ret == 0) {
-            std::cout << "[SPTP Escravo] Relógio ajustado gradualmente ("
-                      << offset_us << " us, freq=" << tx.freq << ")" << std::endl;
-        } else {
-            std::cerr << "[SPTP Escravo] Erro ao ajustar relógio, ret=" << ret << std::endl;
-        }
+        counter = 0;
     }
 }
 
