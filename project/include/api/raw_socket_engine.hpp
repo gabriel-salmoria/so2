@@ -48,4 +48,3 @@ private:
 
     std::mutex _pool_mutex;
 };
-

@@ -34,6 +34,8 @@ create_linux_image(){
     # --- Minimal kernel tweaks ---
     # Enable preemptive RT scheduler
     scripts/config --enable CONFIG_PREEMPT_RT
+    scripts/config --enable CONFIG_ADJTIMEX
+    scripts/config --enable CONFIG_HWTIME  # optional, hardware clock support
 
     yes "" | make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- olddefconfig
 

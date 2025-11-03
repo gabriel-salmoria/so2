@@ -13,7 +13,7 @@ using commandType = uint32_t;
 // Forward declare the NIC class
 class NIC;
 class RT_CSVP;
-class SPTP;
+class PTP;
 template<typename T> // <-- Add forward declaration for Communicator template
 class Communicator;
 
@@ -38,9 +38,9 @@ struct Traits<RT_CSVP> {
 };
 
 template<>
-struct Traits<SPTP> {
-    static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::SPTP;
-    static const int SHIFT_REGISTER_SIZE = 8;
+struct Traits<PTP> {
+    static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::PTP;
+    static const int SHIFT_REGISTER_SIZE = 20'000;
     static const long long MAX_NO_SYNC_TIME_US = 1'000'000; // [TEMP] 5 seconds for now -> HAS TO BE ADJUSTED BASED ON TESTS
     static const long long SYNC_CHECK_INTERVAL_US = 50'000; // 50 milisseconds
 };

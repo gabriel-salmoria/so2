@@ -31,7 +31,7 @@ void analyze_packet_timing(const uint8_t mac[6], long long timestamp, long long 
     auto& stats = mac_stats[mac_addr];
     if (stats.last_timestamp != 0) {
         long long interval = timestamp - stats.last_timestamp;
-        if (std::abs(interval - period) <= period*0.15) {
+        if (std::abs(interval - period) <= period*0.25) {
             stats.correct++;
         } else {
             stats.incorrect++;

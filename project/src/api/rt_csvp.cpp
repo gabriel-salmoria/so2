@@ -45,9 +45,9 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
 
     // 1. Allocate a buffer from the chosen NIC. The NIC's alloc will handle headers.
     unsigned int packet_size = sizeof(Header) + size;
-    Buffer buf = target_nic->alloc(to.paddr(), Traits<RT_CSVP>::ETHERNET_PROTOCOL_NUMBER, packet_size);
+    Buffer buf = target_nic->alloc(to.paddr(), Ethernet::RT_CSVP, packet_size);
     if (!buf) {
-        return -1; // Allocation failed
+        return -1;
     }
 
     // 2. Get a pointer to the Ethernet frame's payload area.

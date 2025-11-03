@@ -5,7 +5,7 @@ import os
 re_remetente = re.compile(r"\[Remetente\].*Dados:\s*(\d+).*Timestamp:\s*(\d+)")
 re_receptor  = re.compile(r"\[Receptor\].*Dados:\s*(\d+)\s*\|\s*New:\s*0\s*Timestamp:\s*(\d+)")
 
-MAX_DIFF_US = 500_000  # 500ms em microsegundos
+MAX_DIFF_US = 100_000  # 500ms em microsegundos
 
 def calcular_rtt_arquivo(filepath):
     rtts = []
