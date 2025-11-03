@@ -3,7 +3,8 @@
 #include "api/rt_csvp.hpp"
 #include <thread>
 #include <vector>
-#include "api/data_endpoint.hpp"
+#include "api/data_end_point.hpp"
+#include <random>
 
 class SpeedSensor : public Sensor<RT_CSVP> {
 public:
@@ -23,4 +24,6 @@ private:
     std::thread _process_thread;
     bool _running;
     std::unique_ptr<DataEndpoint<float>> _publisher;
+    std::mt19937 _gen; // O gerador
+    std::uniform_real_distribution<> _distrib;
 };

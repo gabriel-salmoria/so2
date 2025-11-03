@@ -1,5 +1,5 @@
 #include "Brake.hpp"
-#include "analyze_time.hpp"
+#include "helpers/analyze_time.hpp"
 
 #include <iostream>
 #include <chrono>
@@ -78,7 +78,7 @@ void Brake::data_processing_loop() {
         analyze_packet_timing(data.sender_mac, data.timestamp_us, period);
 
         if (data.value > 99) { 
-            std::cout << "[" << (int)_port << "] Brake: Novo alvo recebido: " << data.value << "% Timestamp: " << data.timestamp_us << "\n";
+            std::cout << "[" << (int)_port << "] Brake: Novo alvo recebido: " << data.value << " Timestamp: " << data.timestamp_us << "\n";
         }
         
         setTarget(data.value);

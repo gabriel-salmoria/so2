@@ -8,7 +8,13 @@
 #include <chrono>
 
 Accelerator::Accelerator(Communicator<RT_CSVP>* comm)
-    : Actuator<RT_CSVP>(comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
+    : Actuator<RT_CSVP>(comm, 0.0f, 100.0f), _running(false) {
+        _subscriber = std::make_unique<DataEndpoint<float>>(
+            _communicator,
+            ACCELERATION_INFO
+        );
+    
+    } // Limites de 0 a 100%
 
 Accelerator::~Accelerator() {
     if (_running) shutdown();
@@ -16,8 +22,8 @@ Accelerator::~Accelerator() {
 
 void Accelerator::initialize() {
     _running = true;
-    this->_communicator->subscribe(COMMAND_SUBSCRIBE, ACCELERATION_INFO);
 
+    _subscriber->start(DataEndpointRole::Consumer);
     _process_thread = std::thread(&Accelerator::process, this);
     _receiver_thread = std::thread(&Accelerator::handleMessage, this, Message()); // Inicia a thread de recebimento
 }

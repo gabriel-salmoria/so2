@@ -2,7 +2,7 @@
 #include "components/actuator.hpp"
 #include "api/rt_csvp.hpp"
 #include <thread>
-#include "api/data_endpoint.hpp"
+#include "api/data_end_point.hpp"
 #include <memory>
 
 class Brake : public Actuator<RT_CSVP> {

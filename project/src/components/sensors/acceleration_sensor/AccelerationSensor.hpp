@@ -2,7 +2,7 @@
 #include "components/sensor.hpp"
 #include "api/rt_csvp.hpp"
 #include <thread>
-
+#include "api/data_end_point.hpp"
 
 class AccelerationSensor : public Sensor<RT_CSVP> {
 public:
@@ -20,4 +20,6 @@ public:
 private:
     std::thread _process_thread;
     bool _running;
+    std::unique_ptr<DataEndpoint<float>> _publisher;
+
 };

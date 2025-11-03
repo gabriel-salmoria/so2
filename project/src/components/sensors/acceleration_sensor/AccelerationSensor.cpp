@@ -6,7 +6,13 @@
 #include <random>
 
 AccelerationSensor::AccelerationSensor(Communicator<RT_CSVP>* comm)
-    : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
+    : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {
+
+        _publisher = std::make_unique<DataEndpoint<float>>(
+            _communicator,
+            ACCELERATION_INFO      
+        );
+    } // Taxa de amostragem de 1 Hz
 
 AccelerationSensor::~AccelerationSensor() {
     if (_running) shutdown();
@@ -32,22 +38,8 @@ void AccelerationSensor::process() {
         std::cout << "[" << _port << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
         " Timestamp: " << timestamp << std::endl;
 
+        _publisher->publish_direct(new_Acceleration, false); // Publica na SHM
 
-        MessagePacket packet;
-        for (int i = 0; i < 6; i++) {
-            packet.sender_mac[i] = 0;
-            packet.receiver_mac[i] = 0;
-        }
-
-        packet.sender_port = _port;
-        packet.receiver_port = 0;
-
-        packet.data_type = ACCELERATION_INFO;
-        packet.data.f = new_Acceleration;
-
-
-
-        _communicator->send(&packet, sizeof(packet));
 
         // Dorme pelo intervalo definido pelo sampling_rate
         long sleep_duration_ms = static_cast<long>(500.0);
