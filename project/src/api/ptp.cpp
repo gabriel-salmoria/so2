@@ -109,11 +109,13 @@ void PTP::master_sync() {
 
     long long master_period_us = 500'000;
     int message_counter = 1;
+    int message_end = 30;
 
     while (true) {
         std::this_thread::sleep_for(std::chrono::microseconds(master_period_us));
         send_packet(TIME_SYNC_MASTER, Ethernet::BROADCAST, message_counter);
         message_counter++;
+        if (message_counter >= message_end) break;
     }
 }
 
@@ -121,7 +123,7 @@ void PTP::slave_sync() {
     long long check_time_us = Traits<PTP>::SYNC_CHECK_INTERVAL_US;
     long long max_no_sync_time_us = Traits<PTP>::MAX_NO_SYNC_TIME_US;
 
-    last_msg_timestamp = 0;
+    last_msg_timestamp = now_us();
 
     while (true){
         std::this_thread::sleep_for(std::chrono::microseconds(check_time_us));
@@ -202,11 +204,18 @@ void PTP::delay_req(MessagePacket* packet) {
 
 void PTP::delay_resp(MessagePacket* packet) {
     if (packet->data_type == TIME_SYNC_DELAY_REQ){
+        last_msg_timestamp = 0;
         Ethernet::Address receiver;
         receiver.init(packet->sender_mac);
         send_packet(TIME_SYNC_DELAY_RESP, receiver, packet->data.i);
     }
 
+    else if (packet->data_type == TIME_SYNC_REQUEST){
+        static int sync_request_val = 50;
+        std::cout << "[SPTP Mestre] Recebido sync request. Enviando sync broadcast." << std::endl;
+        send_packet(TIME_SYNC_MASTER, Ethernet::BROADCAST, sync_request_val);
+        sync_request_val++;
+    }
 }
 
 

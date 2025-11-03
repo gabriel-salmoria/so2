@@ -35,6 +35,4 @@ private:
     NIC* _shm_nic;
     NIC* _raw_socket_nic;
 
-    sem_t sleep_sem;
-    std::thread _timer_thread;
 };
