@@ -63,5 +63,6 @@ create_busybox_config(){
     mkdir -p src
 
     cd ..
+    cd ..
 
 }

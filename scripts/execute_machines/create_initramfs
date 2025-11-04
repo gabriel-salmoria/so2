@@ -3,17 +3,28 @@ set -e
 
 source project.config
 
+source scripts/setup_environment/create_busybox_config
+
 create_initramfs() {
 
     if [ "$DEV_BUILD" -eq 1 ]; then
+
+        if [ ! -d "busybox" ]; then
+            echo "No busybox config detected, installing busybox in 2 seconds..."
+            sleep 2
+            create_busybox_config
+        fi
 
         echo "[SETUP] Cleaning old initramfs..."
         rm -f busybox/_install/usr/bin/initramfs.cpio
 
         echo "[SETUP] Updating _install/src with target files..."
-        mkdir -p busybox/_install/src
+        sleep 1
+
+        mkdir -p "$(pwd)/busybox/_install/src"
+
         rm -rf busybox/_install/src/*
-        cp -r target/* busybox/_install/src/
+        cp -r build/* busybox/_install/src/
 
 
         echo "[SETUP] Updating init file"
