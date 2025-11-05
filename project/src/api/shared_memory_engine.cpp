@@ -1,4 +1,3 @@
-
 #include "api/shared_memory_engine.hpp"
 #include "helpers/shm_buffer.hpp"
 #include "helpers/packets.hpp"
@@ -6,6 +5,10 @@
 #include <sys/shm.h>
 #include <iostream>
 #include <fstream> // Required for std::ofstream
+#include <thread>       // Required for std::this_thread::sleep_for
+#include <chrono>       // Required for std::chrono::milliseconds
+#include <sys/stat.h>   // Required for stat (para checar se o arquivo existe)
+#include <cstdio>       // Required for std::remove
 
 
 
@@ -17,16 +20,34 @@ struct Header {
 } __attribute__((packed));
 
 
+/**
+ * @brief Checa de forma simples se um arquivo existe.
+ * Usado para a barreira de inicialização.
+ */
+bool file_exists(const char* path) {
+    struct stat buffer;
+    return (stat(path, &buffer) == 0);
+}
+
 
 // O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
 SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), _my_port(0) {
+    
+    // Arquivo que o Gateway usa para criar a chave (ftok)
+    const char* ftok_file = "/tmp/shmfile";
+    
+    // Arquivo que usaremos como BARREIRA DE INICIALIZAÇÃO
+    const char* barrier_file = "/tmp/gateway_ready";
+
     // If this is the gateway, it is responsible for creating the ftok file.
     if (is_gateway) {
-        std::ofstream("/tmp/shmfile").close();
+        std::ofstream(ftok_file).close();
+        // Garante que a barreira de uma execução anterior seja limpa
+        std::remove(barrier_file);
     }
 
     // 1. Get the key for the shared memory segment.
-    key_t key = ftok("/tmp/shmfile", SHARED_MEMORY_KEY);
+    key_t key = ftok(ftok_file, SHARED_MEMORY_KEY);
     if (key == -1) {
         throw std::runtime_error("SharedMemoryEngine: ftok failed to create a key.");
     }
@@ -47,8 +68,28 @@ SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), 
         _my_port = _shm_layout->sendRegistration(1);
         std::cout << "[SharedMemoryEngine] Gateway initialized shared memory and registered on port:" << (int)_my_port << std::endl;
 
+        // --- SINALIZAR A BARREIRA ---
+        // Crie o arquivo de barreira para sinalizar aos outros que estamos prontos.
+        std::ofstream(barrier_file).close();
+        std::cout << "[SharedMemoryEngine] Gateway criou a barreira." << std::endl;
+
+
     } else {
         // I am a regular component: I just need to get the existing memory.
+        
+        // --- ESPERAR NA BARREIRA ---
+        // Não continue até que o Gateway tenha criado o arquivo de sinalização.
+        int attempts = 500; // Espera máxima de 5 segundos (500 * 10ms)
+        while (!file_exists(barrier_file) && attempts > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            attempts--;
+        }
+
+        if (attempts == 0) {
+            throw std::runtime_error("SharedMemoryEngine: Component timed out waiting for Gateway barrier file.");
+        }
+        // --- FIM DA ESPERA ---
+
         shmid = shmget(key, 0, 0);
 
         if (shmid == -1) {
