@@ -241,6 +241,16 @@ void PTP::update_clock() {
     long long offset_us = ((t2 - t1) - (t4 - t3)) / 2;
     long long delay_us  = ((t2 - t1) + (t4 - t3)) / 2;
 
+    const long long MAX_REASONABLE_DELAY_US = 10000;
+
+    if (delay_us < 0 || delay_us > MAX_REASONABLE_DELAY_US) {
+        std::cerr << "[SPTP Escravo] Amostra " << idx 
+                  << " descartada. Delay irreal: " << delay_us << " us" << std::endl; 
+        // Limpa apenas esta amostra para não ser re-processada
+        _sync_data.samples[idx] = {}; 
+        return; // Não usa esta amostra
+    }
+
     std::cout << "[SPTP Escravo] Offset = " << offset_us
               << " us | Delay = " << delay_us << " us" << std::endl;
 
@@ -260,6 +270,8 @@ void PTP::update_clock() {
         if (settimeofday(&tv, nullptr) == 0) {
             std::cout << "[SPTP Escravo] Relógio ajustado abruptamente ("
                       << offset_us << " us)" << std::endl;
+            // Apaga as amostras guardadas antes do ajuste de relogio
+            std::memset(_sync_data.samples.data(), 0, sizeof(SyncSample) * _sync_data.samples.size());
         } else {
             perror("[SPTP Escravo] Erro ao ajustar relógio abruptamente");
         }
