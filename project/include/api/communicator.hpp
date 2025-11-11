@@ -111,16 +111,13 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
 }
 
 template <typename Channel>
-Communicator<Channel>::~Communicator()
-{
+Communicator<Channel>::~Communicator() {
     std::cout << "[Communicator] Destructor called for port " << static_cast<int>(_port) << std::endl;
-    // Detach from the channel before destruction.
+
     if (_channel) {
         _channel->detach(this, _port);
     }
-    // The std::unique_ptrs will automatically handle the deletion of the owned objects
-    // (_channel, _shm_nic, _raw_socket_nic, _shm_engine, _raw_socket_engine)
-    // in the correct reverse order of their creation. No manual 'delete' is needed.
+
 }
 
 template <typename Channel>

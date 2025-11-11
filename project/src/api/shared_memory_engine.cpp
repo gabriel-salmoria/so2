@@ -32,10 +32,10 @@ bool file_exists(const char* path) {
 
 // O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
 SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), _my_port(0) {
-    
+
     // Arquivo que o Gateway usa para criar a chave (ftok)
     const char* ftok_file = "/tmp/shmfile";
-    
+
     // Arquivo que usaremos como BARREIRA DE INICIALIZAÇÃO
     const char* barrier_file = "/tmp/gateway_ready";
 
@@ -76,7 +76,7 @@ SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), 
 
     } else {
         // I am a regular component: I just need to get the existing memory.
-        
+
         // --- ESPERAR NA BARREIRA ---
         // Não continue até que o Gateway tenha criado o arquivo de sinalização.
         int attempts = 500; // Espera máxima de 5 segundos (500 * 10ms)
@@ -164,7 +164,7 @@ int SharedMemoryEngine::send(Buffer buf) {
     BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
 
     // possivelmente seja buffer_ptr+1 e dps header+1, algo assim.
-    MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload+sizeof(Header)+2);
+    MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload);
 
     // send to gateway
     if (msg->receiver_mac[0] != 0 || msg->receiver_mac[1] != 0){
@@ -201,19 +201,11 @@ int SharedMemoryEngine::receive(Buffer buf) {
     // 3. Obtém o ponteiro para o DataBuffer real que o Gateway nos encaminhou.
     DataBuffer* received_data_ptr = &_shm_layout->buffer_pool[received_buffer_index];
 
-    // 4. "Preenche" o envelope, fazendo-o apontar para os dados reais.
-    // Isto é o coração do "no-copy" dentro da pilha de protocolos.
     envelope_buf->init(received_data_ptr);
-
-    // Para consistência, precisamos de saber o tamanho do payload.
-    // Vamos assumir que este tamanho está guardado no DataBuffer.
-    // Se não estiver, teríamos de o adicionar à struct DataBuffer.
-    // Por agora, vamos assumir que o payload ocupa o espaço todo.
-    unsigned int message_size = Traits<RT_CSVP>::MTU; // Provisório
-    envelope_buf->set_payload_size(message_size);
+    envelope_buf->set_payload_size(sizeof(MessagePacket));
 
     // 5. Retorna o tamanho da mensagem útil para a NIC.
-    return message_size;
+    return sizeof(MessagePacket);
 }
 
 bool SharedMemoryEngine::subscribe(commandType com, DataType dataType){
