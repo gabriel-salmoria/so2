@@ -7,29 +7,6 @@
 
 
 
-
-void print(MessagePacket* packet){
-    // lets print the whole packet
-    std::cout << "[gateway] packet details: " << " sender mac: ";
-    for (int i = 0; i < 6; ++i) {
-        std::cout << std::hex << static_cast<int>(packet->sender_mac[i]);
-        if (i < 5) std::cout << ":";
-    }
-    // lets print the whole packet
-    std::cout << " receiver mac: ";
-    for (int i = 0; i < 6; ++i) {
-        std::cout << std::hex << static_cast<int>(packet->receiver_mac[i]);
-        if (i < 5) std::cout << ":";
-    }
-
-    std::cout << " Sender Port: " << std::dec << static_cast<int>(packet->sender_port);
-    std::cout << " Receiver Port: " << static_cast<int>(packet->receiver_port);
-    std::cout << " Data Type: " << static_cast<int>(packet->data_type);
-    std::cout << " Data: " << packet->data.i;
-    std::cout << " New Flag: " << static_cast<int>(packet->new_flag) << std::endl;
-}
-
-
 // The constructor is now simplified, calling the base class constructor.
 Gateway::Gateway(Communicator<RT_CSVP>* comm)
     : Component<RT_CSVP>("GATEWAY", comm), _running(false)
@@ -62,19 +39,7 @@ void Gateway::process() {
             continue;
         }
 
-        bool to_me = true;
 
-        // from another machine and the address is not mine or broadcast
-        if (packet->sender_mac[0] != 0 and packet->sender_mac[1] != 0) {
-            for (int i = 0; i < 6; i++){
-                if (packet->receiver_mac[i] != addr.bytes[i] and packet->receiver_mac[i] != 0xff){
-                    to_me = false;
-                }
-            }
-        }
-        if (!to_me){
-            continue;
-        }
         // send to other vms
         if (packet->sender_mac[0] == 0 and packet->sender_mac[1] == 0) {
             MessagePacket response_packet;

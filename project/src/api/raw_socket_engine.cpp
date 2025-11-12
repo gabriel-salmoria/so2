@@ -1,5 +1,6 @@
 // Salve como: project/src/api/raw_socket_engine.cpp
 
+#include <ratio>
 #include <stdexcept>
 #include <iostream>
 #include <iomanip>
@@ -7,6 +8,7 @@
 #include <csignal>
 #include <fcntl.h>
 #include <semaphore.h>
+#include <thread>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -88,14 +90,14 @@ RawSocketEngine::RawSocketEngine() {
         throw std::runtime_error("Failed to initialize raw socket.");
     }
 
-    // --- Configuração para SIGIO (Propagação Imediata) ---
+    /* --- Configuração para SIGIO (Propagação Imediata) ---
     _instance_for_handler = this; // Aponta a variável estática para esta instância
     sem_init(&_sem_packet_received, 0, 0); // Inicializa o semáforo com 0
     signal(SIGIO, packet_arrival_handler); // Registra o handler para o sinal SIGIO
     fcntl(_socket_fd, F_SETOWN, getpid()); // Define este processo como o "dono" do socket para receber o sinal
     int flags = fcntl(_socket_fd, F_GETFL);
     fcntl(_socket_fd, F_SETFL, flags | O_ASYNC); // Habilita o modo I/O assíncrono no socket
-    // --------------------------------------------------------
+    */
 
     // 2. Obtém o índice da interface de rede "eth0"
     _interface_index = if_nametoindex("eth0");
@@ -143,7 +145,6 @@ RawSocketEngine::~RawSocketEngine() {
 // O método receive agora espera pelo sinal em vez de bloquear no recvfrom
 int RawSocketEngine::receive(MessagePacket* packet) {
 
-    sem_wait(&_sem_packet_received);
 
     unsigned int max_size = sizeof(MessagePacket);
     int bytes_read = 0;
@@ -151,28 +152,26 @@ int RawSocketEngine::receive(MessagePacket* packet) {
     // Loop para garantir que lemos um pacote que não foi enviado por nós mesmos.
     // Como o socket agora é assíncrono, a chamada recvfrom retorna imediatamente.
     while (true) {
+        // sem_wait(&_sem_packet_received);
         bytes_read = recvfrom(_socket_fd, packet, max_size, 0, NULL, NULL);
 
-        if (bytes_read <= 0) continue;
-
-        if (packet->protocol != Ethernet::PTP and packet->protocol != Ethernet::RT_CSVP){
-            std::cout << "Dropping random packet." << std::endl;
+        if (bytes_read <= 0){
             continue;
         }
 
+        if (packet->protocol != Ethernet::PTP and packet->protocol != Ethernet::RT_CSVP){
+            continue;
+        }
 
-        bool is_broadcast = true;
         bool for_me = true;
         for (int i = 0; i < 6; i++){
-            if (packet->receiver_mac[i] != 0xFF){
-                is_broadcast = false;
-            }
-            if (packet->receiver_mac[i] != _mac_address.bytes[i]){
+            if (packet->receiver_mac[i] != 0xFF and packet->receiver_mac[i] != _mac_address.bytes[i]){
                 for_me = false;
+                break;
             }
         }
 
-        if (for_me or is_broadcast) {
+        if (for_me) {
             break;
         }
 

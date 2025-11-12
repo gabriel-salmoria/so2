@@ -97,9 +97,9 @@ bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
 void PTP::master_sync() {
     std::cout << "[SPTP Mestre] Thread 'MasterSync' iniciada." << std::endl;
 
-    long long master_period_us = 500'000;
+    long long master_period_us = 50'000;
     int message_counter = 1;
-    int message_end = 30;
+    int message_end = 200;
 
     while (true) {
         std::this_thread::sleep_for(std::chrono::microseconds(master_period_us));
@@ -128,15 +128,6 @@ void PTP::slave_sync() {
 
 bool PTP::process(MessagePacket* packet) {
     if (!packet) return false;
-
-
-    // if not for me, discard.
-    Ethernet::Address receiver;
-    receiver.init(packet->receiver_mac);
-    if (receiver != my_mac and receiver != Ethernet::BROADCAST){
-        _raw_socket_nic->free(packet);
-        return false;
-    }
 
     last_msg_timestamp = now_us();
 
@@ -205,7 +196,7 @@ void PTP::delay_resp(MessagePacket* packet) {
 
 void PTP::update_clock() {
     static int counter = 0;
-    const int abrupt_interval = 10;
+    const int abrupt_interval = 0;
 
     int idx = _sync_data.current_index;
     const SyncSample& s = _sync_data.samples[idx];
