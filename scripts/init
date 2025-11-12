@@ -39,8 +39,6 @@ echo "[BOOT] ip interface is up"
 #           running components
 # ========================================
 
-
-
 # detect architecture and copy runtime libs
 mkdir -p /lib /lib64
 export LD_LIBRARY_PATH=/lib:/lib64

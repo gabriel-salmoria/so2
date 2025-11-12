@@ -75,6 +75,8 @@ public:
     void slave_sync();
     void master_sync();
 
+    void scramble_time();
+
     bool process(MessagePacket* buf);
 
     void delay_req(MessagePacket* packet);

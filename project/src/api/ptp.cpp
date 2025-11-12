@@ -46,6 +46,8 @@ PTP::PTP(NIC* raw_socket_nic)
         periodic_sync_thread = std::thread(&PTP::slave_sync, this);
     }
 
+    scramble_time();
+
     periodic_sync_thread.detach();
 }
 
@@ -54,6 +56,33 @@ PTP::~PTP() {
     if (periodic_sync_thread.joinable()) {
          periodic_sync_thread.detach();
     }
+}
+
+void PTP::scramble_time(){
+    // do not change time if is master.
+    if (this->is_master) return;
+
+
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+
+    srand(time(NULL) ^ getpid());
+
+    long long offset;
+    if (rand() % 2)
+        offset = (rand() % 300001) + 300'000;
+    else
+        offset = -((rand() % 300001) + 300'000);
+
+    tv.tv_usec += offset;
+    while (tv.tv_usec < 0) { tv.tv_sec--; tv.tv_usec += 1000000; }
+    while (tv.tv_usec >= 1000000) { tv.tv_sec++; tv.tv_usec -= 1000000; }
+
+    if (settimeofday(&tv, NULL) != 0)
+        perror("settimeofday");
+    else
+        printf("[BOOT] clock offset applied (%ld us)\n", offset);
+
 }
 
 bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
@@ -97,9 +126,9 @@ bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
 void PTP::master_sync() {
     std::cout << "[SPTP Mestre] Thread 'MasterSync' iniciada." << std::endl;
 
-    long long master_period_us = 50'000;
+    long long master_period_us = 200'000;
     int message_counter = 1;
-    int message_end = 200;
+    int message_end = 40;
 
     while (true) {
         std::this_thread::sleep_for(std::chrono::microseconds(master_period_us));
@@ -196,7 +225,7 @@ void PTP::delay_resp(MessagePacket* packet) {
 
 void PTP::update_clock() {
     static int counter = 0;
-    const int abrupt_interval = 0;
+    const int abrupt_interval = 5;
 
     int idx = _sync_data.current_index;
     const SyncSample& s = _sync_data.samples[idx];

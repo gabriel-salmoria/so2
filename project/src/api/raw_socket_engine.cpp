@@ -111,14 +111,18 @@ int RawSocketEngine::receive(MessagePacket* packet) {
         }
 
         bool for_me = true;
+        bool from_me = true;
         for (int i = 0; i < 6; i++){
             if (packet->receiver_mac[i] != 0xFF and packet->receiver_mac[i] != _mac_address.bytes[i]){
                 for_me = false;
                 break;
             }
+            if (packet->sender_mac[i] != _mac_address.bytes[i]){
+                from_me = false;
+            }
         }
 
-        if (for_me) {
+        if (for_me and !from_me) {
             break;
         }
 

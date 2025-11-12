@@ -86,6 +86,7 @@ boot_multiple_machines() {
         for pid in "${pids[@]}"; do
             kill "$pid" 2>/dev/null
         done
+        pkill -9 qemu-system-x86_64 || true
         echo "[BOOT] All VMs terminated."
     fi
 }

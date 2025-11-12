@@ -1,10 +1,11 @@
 #include "gateway.hpp"
 #include "helpers/packets.hpp"
 
-#include <chrono>
 #include <stdexcept>
-#include <iostream>
-
+#include <sys/time.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <time.h>
 
 
 // The constructor is now simplified, calling the base class constructor.
@@ -27,6 +28,7 @@ void Gateway::initialize() {
     _running = true;
     this->process();
 }
+
 
 void Gateway::process() {
     MessagePacket received_msg;
