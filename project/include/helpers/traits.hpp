@@ -42,7 +42,7 @@ struct Traits<PTP> {
     static const unsigned short ETHERNET_PROTOCOL_NUMBER = Ethernet::PTP;
     static const int SHIFT_REGISTER_SIZE = 20'000;
     static const long long MAX_NO_SYNC_TIME_US = 2'000'000;
-    static const long long SYNC_CHECK_INTERVAL_US = 200'000;
+    static const long long SYNC_CHECK_INTERVAL_US = 1'000'000;
 };
 
 // Specialization for Communicator

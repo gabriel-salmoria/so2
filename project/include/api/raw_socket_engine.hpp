@@ -36,7 +36,7 @@ private:
     Address _mac_address;
 
     // --- Pool de Buffers Privado com Ring Buffer ---
-    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS+4000;
+    static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS+12000;
 
     // A memória para os objetos de buffer concretos continua pré-alocada.
     MessagePacket _buffer_pool[NUM_BUFFERS];
