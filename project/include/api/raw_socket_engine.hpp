@@ -41,7 +41,7 @@ private:
     // A memória para os objetos de buffer concretos continua pré-alocada.
     MessagePacket _buffer_pool[NUM_BUFFERS];
 
-    unsigned int _pool_head = 1;
+    unsigned int _pool_head = 10;
     unsigned int _pool_tail = 0;
     std::atomic<uint> _pool_count = 0;
 

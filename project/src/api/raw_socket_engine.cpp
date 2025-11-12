@@ -18,6 +18,54 @@
 #include "api/raw_socket_engine.hpp"
 #include "helpers/packets.hpp"
 
+void print_packet(MessagePacket* packet){
+    if (!packet) {
+        std::cout << "Packet: nullptr" << std::endl;
+        return;
+    }
+
+    std::cout << "MessagePacket {" << std::endl;
+    std::cout << "  new_flag: " << (packet->new_flag ? "true" : "false") << std::endl;
+
+    std::cout << "  sender_mac: ";
+    for (int i = 0; i < 6; ++i) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
+                  << static_cast<int>(packet->sender_mac[i]);
+        if (i < 5) std::cout << ":";
+    }
+    std::cout << std::dec << std::endl;
+
+    std::cout << "  sender_port: " << static_cast<int>(packet->sender_port) << std::endl;
+
+    std::cout << "  receiver_mac: ";
+    for (int i = 0; i < 6; ++i) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
+                  << static_cast<int>(packet->receiver_mac[i]);
+        if (i < 5) std::cout << ":";
+    }
+    std::cout << std::dec << std::endl;
+
+    std::cout << "  receiver_port: " << static_cast<int>(packet->receiver_port) << std::endl;
+
+    std::cout << "  data_type: " << static_cast<int>(packet->data_type) << std::endl;
+
+    // Print Data union (try to print both float and int representations)
+    std::cout << "  data: { f: " << packet->data.f << ", i: " << packet->data.i << ", bytes: ";
+    for (int i = 0; i < 4; ++i) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
+                  << static_cast<int>(packet->data.bytes[i]);
+        if (i < 3) std::cout << " ";
+    }
+    std::cout << std::dec << " }" << std::endl;
+
+    std::cout << "  timestamp: " << packet->timestamp << std::endl;
+    std::cout << "  protocol: 0x" << std::hex << std::setw(4) << packet->protocol << std::endl;
+
+    std::cout << "}" << std::endl;
+}
+
+
+
 // --- Inicialização do ponteiro estático ---
 RawSocketEngine* RawSocketEngine::_instance_for_handler = nullptr;
 
@@ -105,9 +153,16 @@ int RawSocketEngine::receive(MessagePacket* packet) {
     while (true) {
         bytes_read = recvfrom(_socket_fd, packet, max_size, 0, NULL, NULL);
 
-        if ((int)bytes_read <= 0) {
+        if (bytes_read <= 0) continue;
+
+        if (packet->protocol != Ethernet::PTP and packet->protocol != Ethernet::RT_CSVP){
+            std::cout << "Dropping random packet." << std::endl;
             continue;
         }
+
+        std::cout << "[RawSocketEngine] Pacote recebido:" << std::endl;
+        print_packet(packet);
+
 
         bool is_broadcast = true;
         bool for_me = true;
@@ -148,10 +203,11 @@ MessagePacket* RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Numb
     }
 }
 
-void RawSocketEngine::free(MessagePacket* buf) {
-    if (!buf) {
+void RawSocketEngine::free(MessagePacket* packet) {
+    if (!packet) {
         return;
     }
+    std::cout << "RSEngine: Free called." << std::endl;
 
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
@@ -160,18 +216,18 @@ void RawSocketEngine::free(MessagePacket* buf) {
             return;
         }
 
-        // Coloca o buffer de volta na posição da cabeça.
-        _buffer_pool[_pool_head] = *buf;
         // Avança a cabeça, dando a volta no final do array.
         _pool_head = next_head;
         _pool_count.fetch_sub(1);
     }
 }
 
+
 int RawSocketEngine::send(MessagePacket* packet) {
     struct sockaddr_ll dest_address;
 
     dest_address.sll_ifindex = _interface_index;
+    dest_address.sll_protocol = htons(packet->protocol);
     dest_address.sll_halen = ETH_ALEN;
 
     memcpy(dest_address.sll_addr, packet->receiver_mac, ETH_ALEN);

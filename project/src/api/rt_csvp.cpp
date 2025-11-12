@@ -43,6 +43,8 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
     // take the contents of the packet
     memcpy(packet, data, size);
 
+    packet->protocol = Ethernet::RT_CSVP;
+
     // 5. Send the complete buffer using the chosen NIC.
     return target_nic->send(packet);
 }
@@ -50,6 +52,11 @@ int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int siz
 // Extracting data from received buffer
 int RT_CSVP::receive(MessagePacket* packet, Address& from, void* data, unsigned int size) {
     if (!packet) {
+        return -1;
+    }
+
+    if (packet->sender_mac[0] or packet->receiver_mac[0]){
+        std::cout << "[RT_CSVP] Received packet." << std::endl;
         return -1;
     }
 

@@ -79,6 +79,8 @@ bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
     memcpy(sync_packet->sender_mac, my_mac.bytes, 6);
     memcpy(sync_packet->receiver_mac, addr.bytes, 6);
 
+    sync_packet->protocol = Ethernet::PTP;
+
 
     int bytes_sent = _raw_socket_nic->send(sync_packet);
 
@@ -126,6 +128,8 @@ void PTP::slave_sync() {
 
 bool PTP::process(MessagePacket* packet) {
     if (!packet) return false;
+
+    std::cout << "[SPTP] Pacote PTP recebido:" << std::endl;
 
 
     // if not for me, discard.

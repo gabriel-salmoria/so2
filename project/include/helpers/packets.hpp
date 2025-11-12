@@ -28,17 +28,19 @@ union Data {
 
 
 struct MessagePacket {
-    bool new_flag;
-    uint8_t sender_mac[6];
-    Port sender_port;
-
     uint8_t receiver_mac[6];
+    uint8_t sender_mac[6];
+    uint16_t protocol;
+
+
+    Port sender_port;
     uint8_t receiver_port;
 
+    bool new_flag;
     DataType data_type;
     Data data;
+
     long long timestamp;
-    short protocol;
 } __attribute__((packed));
 
 

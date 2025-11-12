@@ -49,8 +49,6 @@ void NIC::receive_thread_loop() {
 
         int bytes_read = _engine->receive(buf);
         if (bytes_read > 0) {
-            // 3. Inspeciona o frame para descobrir o número do protocolo
-
             bool delivered = Observed::notify(buf->protocol, buf);
 
             if (!delivered) {
