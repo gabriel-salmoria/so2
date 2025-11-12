@@ -42,8 +42,8 @@ public:
         Physical_Address paddr() const { return _paddr; }
         Port port() const { return _port; }
 
-    private:
         Physical_Address _paddr;
+    private:
         Port _port;
     };
 

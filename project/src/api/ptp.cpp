@@ -129,8 +129,6 @@ void PTP::slave_sync() {
 bool PTP::process(MessagePacket* packet) {
     if (!packet) return false;
 
-    std::cout << "[SPTP] Pacote PTP recebido:" << std::endl;
-
 
     // if not for me, discard.
     Ethernet::Address receiver;

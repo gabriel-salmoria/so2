@@ -160,9 +160,6 @@ int RawSocketEngine::receive(MessagePacket* packet) {
             continue;
         }
 
-        std::cout << "[RawSocketEngine] Pacote recebido:" << std::endl;
-        print_packet(packet);
-
 
         bool is_broadcast = true;
         bool for_me = true;
@@ -207,8 +204,6 @@ void RawSocketEngine::free(MessagePacket* packet) {
     if (!packet) {
         return;
     }
-    std::cout << "RSEngine: Free called." << std::endl;
-
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         unsigned int next_head = (_pool_head + 1) % NUM_BUFFERS;

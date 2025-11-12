@@ -55,12 +55,14 @@ int RT_CSVP::receive(MessagePacket* packet, Address& from, void* data, unsigned 
         return -1;
     }
 
-    if (packet->sender_mac[0] or packet->receiver_mac[0]){
-        std::cout << "[RT_CSVP] Received packet." << std::endl;
-        return -1;
+    if (size <= sizeof(MessagePacket)) {
+        memcpy(data, packet, sizeof(MessagePacket));
     }
 
-    memcpy(data, packet, sizeof(MessagePacket));
+    for (int i = 0; i < 6; i++){
+        from._paddr.bytes[i] = packet->sender_mac[i];
+    }
+
     return sizeof(MessagePacket);
 }
 
