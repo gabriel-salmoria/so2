@@ -15,24 +15,16 @@ class Protocol : public TheNIC::Observer
 {
 public:
     // --- Definições de Tipo ---
-    typedef typename TheNIC::Buffer Buffer;
     typedef typename TheNIC::Address Physical_Address;
     typedef unsigned short Port;
+    using MessagePacket = ::MessagePacket;
 
     // Corrige os nomes para corresponder ao observer_interfaces.hpp
-    typedef Concurrent_Observer<Buffer, Port> Observer;
-    typedef Concurrent_Observed<Buffer, Port> Observed;
-
-    // --- Estrutura do Header ---
-    // A definição completa do Header deve vir ANTES de ser usada em sizeof().
-    struct Header {
-        Port source_port;
-        Port dest_port;
-        // Outros campos do protocolo podem ser adicionados aqui.
-    } __attribute__((packed));
+    typedef Concurrent_Observer<MessagePacket*, Port> Observer;
+    typedef Concurrent_Observed<MessagePacket*, Port> Observed;
 
     // A MTU do payload deste protocolo é a MTU da NIC menos o nosso header.
-    static const unsigned int MTU = TheNIC::MTU - sizeof(Header);
+    static const unsigned int MTU = TheNIC::MTU;
     typedef unsigned char Data[MTU];
 
     // --- Endereçamento do Protocolo ---
@@ -55,19 +47,6 @@ public:
         Port _port;
     };
 
-    // --- Estrutura do Pacote ---
-    class Packet : public Header
-    {
-    public:
-        Packet() = default;
-        Header* header() { return this; }
-        template<typename T>
-        T* data() { return reinterpret_cast<T*>(&_data); }
-
-    private:
-        Data _data;
-    } __attribute__((packed));
-
 
 protected:
     // O construtor é protegido; apenas classes filhas (como RT_CSVP) podem chamá-lo.
@@ -82,7 +61,7 @@ public:
 
     // Métodos a serem implementados pela classe concreta (ex: RT_CSVP)
     virtual int send(Address& from, Address& to, const void* data, unsigned int size) = 0;
-    virtual int receive(Buffer buf, Address& from, void* data, unsigned int size) = 0;
+    virtual int receive(MessagePacket* buf, Address& from, void* data, unsigned int size) = 0;
 
     // Métodos para o Communicator se registrar
     void attach(Observer* obs, Port port) {
@@ -94,26 +73,14 @@ public:
 
 private:
     // O método update() é chamado pela NIC quando um pacote chega.
-    void update(typename TheNIC::Protocol_Number prot, Buffer buf_ptr) override {
+    void update(typename TheNIC::Protocol_Number prot, MessagePacket* buf_ptr) override {
         (void)prot;
-        Buffer buf = buf_ptr; // Obtém o AbstractBuffer* real
+        MessagePacket* buf = buf_ptr;
 
         if (static_cast<DerivedProtocol*>(this)->process(buf)) {
-            // The packet was handled (and freed) by the derived class.
             return;
         }
 
-        // Agora usamos os métodos da interface para aceder ao payload.
-        void* payload = buf->get_payload_ptr();
-        if (!payload) {
-            _nic->free(buf);
-            return;
-        }
-
-        Header* header = static_cast<Header*>(payload);
-        Port dest_port = ntohs(header->dest_port);
-
-        // O notify do nosso Observed interno espera um ponteiro para os dados (AbstractBuffer**).
         if (!_observed.notify((Port)1, buf)) {
             _nic->free(buf);
         }

@@ -59,25 +59,16 @@ PTP::~PTP() {
 bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
     unsigned int payload_size = sizeof(MessagePacket);
 
-    Buffer buf = _raw_socket_nic->alloc(
+    MessagePacket* sync_packet = _raw_socket_nic->alloc(
         addr,
         Ethernet::PTP,
         payload_size
     );
 
-    if (!buf) {
+    if (!sync_packet) {
         std::cerr << "[PTP] Falha ao alocar buffer." << std::endl;
         return 0;
     }
-
-    void* payload_ptr = buf->get_payload_ptr();
-    if (!payload_ptr) {
-        std::cerr << "[PTP] ERRO: Payload Ptr é nulo!" << std::endl;
-        _raw_socket_nic->free(buf);
-        return 0;
-    }
-
-    MessagePacket* sync_packet = static_cast<MessagePacket*>(payload_ptr);
 
     // 3. Preenche a struct
     long long t1_sender_timestamp_cA = now_us();
@@ -89,16 +80,13 @@ bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
     memcpy(sync_packet->receiver_mac, addr.bytes, 6);
 
 
-
-    buf->set_payload_size(payload_size);
-
-    int bytes_sent = _raw_socket_nic->send(buf);
+    int bytes_sent = _raw_socket_nic->send(sync_packet);
 
     if (bytes_sent <= 0) {
         std::cerr << "[PTP] Falha ao ENVIAR buffer." << std::endl;
     }
 
-    _raw_socket_nic->free(buf);
+    _raw_socket_nic->free(sync_packet);
 
     return 1;
 }
@@ -136,23 +124,15 @@ void PTP::slave_sync() {
     }
 }
 
-bool PTP::process(Buffer buf) {
-    if (!buf) return false;
+bool PTP::process(MessagePacket* packet) {
+    if (!packet) return false;
 
-    void* payload_ptr = buf->get_payload_ptr();
-    if (!payload_ptr) {
-        std::cerr << "[PTP] ERRO: Payload Ptr é nulo!" << std::endl;
-        _raw_socket_nic->free(buf);
-        return true;
-    }
-
-    MessagePacket* packet = static_cast<MessagePacket*>(payload_ptr);
 
     // if not for me, discard.
     Ethernet::Address receiver;
     receiver.init(packet->receiver_mac);
     if (receiver != my_mac and receiver != Ethernet::BROADCAST){
-        _raw_socket_nic->free(buf);
+        _raw_socket_nic->free(packet);
         return false;
     }
 
@@ -168,7 +148,7 @@ bool PTP::process(Buffer buf) {
         return 1;
     }
 
-    _raw_socket_nic->free(buf);
+    _raw_socket_nic->free(packet);
     return true;
 }
 
@@ -244,10 +224,10 @@ void PTP::update_clock() {
     const long long MAX_REASONABLE_DELAY_US = 50000;
 
     if (delay_us < 0 || delay_us > MAX_REASONABLE_DELAY_US) {
-        std::cerr << "[SPTP Escravo] Amostra " << idx 
-                  << " descartada. Delay irreal: " << delay_us << " us" << std::endl; 
+        std::cerr << "[SPTP Escravo] Amostra " << idx
+                  << " descartada. Delay irreal: " << delay_us << " us" << std::endl;
         // Limpa apenas esta amostra para não ser re-processada
-        _sync_data.samples[idx] = {}; 
+        _sync_data.samples[idx] = {};
         return; // Não usa esta amostra
     }
 
@@ -290,13 +270,13 @@ int PTP::send(Address& from, Address& to, const void* data, unsigned int size) {
 }
 
 // Extracting data from received buffer
-int PTP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
+int PTP::receive(MessagePacket* buf, Address& from, void* data, unsigned int size) {
     return -1;
 }
 
 
 
-void PTP::free(Buffer buf, Address addr) {
+void PTP::free(MessagePacket* buf, Address addr) {
     (void)addr; // Address is no longer needed to decide
     if (buf && _raw_socket_nic) {
         _raw_socket_nic->free(buf);

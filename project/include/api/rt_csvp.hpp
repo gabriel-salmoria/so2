@@ -18,14 +18,13 @@ public:
     int send(Address& from, Address& to, const void* data, unsigned int size) override;
 
     // Extracts data from a received buffer.
-    int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
+    int receive(MessagePacket* buf, Address& from, void* data, unsigned int size) override;
 
     // Frees a buffer using the appropriate NIC.
-    void free(Buffer buf, Address to);
+    void free(MessagePacket* buf, Address to);
 
-    bool process(Buffer buf) {
-        (void)buf;    // Unused
-        return false; // "Packet not handled, pass it up."
+    bool process(MessagePacket* buf) {
+        return false;
     }
 
     void timer_sleep();

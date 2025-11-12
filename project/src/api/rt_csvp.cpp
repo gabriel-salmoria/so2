@@ -29,55 +29,39 @@ RT_CSVP::RT_CSVP(NIC* shm_nic, NIC* raw_socket_nic)
 // Implementation of the send method with routing logic
 int RT_CSVP::send(Address& from, Address& to, const void* data, unsigned int size) {
 
-
     // Decides which NIC to use based on MAC (if MAC=0, uses shm)
     NIC* target_nic = nullptr;
 
-    MessagePacket* msg = reinterpret_cast<MessagePacket*>(const_cast<void*>(data));
+    const MessagePacket* msg = reinterpret_cast<const MessagePacket*>(data);
     if (msg->receiver_mac[0] != 0 && _raw_socket_nic) target_nic = _raw_socket_nic;
     else target_nic = _shm_nic;
 
-    Buffer buf = target_nic->alloc(to.paddr(), Ethernet::RT_CSVP, size);
-    if (!buf) {
+    MessagePacket* packet = target_nic->alloc(to.paddr(), Ethernet::RT_CSVP, size);
+    if (!packet) {
         return -1;
     }
-
-    // 2. Get a pointer to the Ethernet frame's payload area.
-    void* payload_ptr = buf->get_payload_ptr();
-
-    if (!payload_ptr) {
-        target_nic->free(buf);
-        return -1;
-    }
-
     // take the contents of the packet
-    memcpy(payload_ptr, data, size);
+    memcpy(packet, data, size);
 
     // 5. Send the complete buffer using the chosen NIC.
-    return target_nic->send(buf);
+    return target_nic->send(packet);
 }
 
 // Extracting data from received buffer
-int RT_CSVP::receive(Buffer buf, Address& from, void* data, unsigned int size) {
-    if (!buf or !buf->get_payload_ptr()) {
+int RT_CSVP::receive(MessagePacket* packet, Address& from, void* data, unsigned int size) {
+    if (!packet) {
         return -1;
     }
 
-    MessagePacket* msg = static_cast<MessagePacket*>(buf->get_payload_ptr());
-    int copy_size = buf->get_payload_size();
-
-    if (copy_size > 0) {
-        memcpy(data, msg, copy_size);
-    }
-
-    return copy_size;
+    memcpy(data, packet, sizeof(MessagePacket));
+    return sizeof(MessagePacket);
 }
 
 
 
 // [TEMP] For freeing, we assume for now that only the SHM NIC needs explicit freeing.
 // This might need refinement if RawSocketEngine also requires it.
-void RT_CSVP::free(Buffer buf, Address addr) {
+void RT_CSVP::free(MessagePacket* buf, Address addr) {
     if (!buf) {
         return;
     }

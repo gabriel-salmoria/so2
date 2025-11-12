@@ -1,7 +1,5 @@
 #include "api/nic.hpp"
 #include <iostream>
-#include "helpers/shm_buffer.hpp"
-#include "helpers/ethernet_buffer.hpp"
 #include "api/shared_memory_engine.hpp"
 #include "api/raw_socket_engine.hpp"
 #include "helpers/packets.hpp"
@@ -42,7 +40,7 @@ void NIC::receive_thread_loop() {
     int msg_size = sizeof(MessagePacket);
 
     while (_running) {
-        Buffer buf = _engine->alloc(Address(), 0, msg_size);
+        MessagePacket* buf = _engine->alloc(Address(), 0, msg_size);
 
         if (!buf) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -52,8 +50,8 @@ void NIC::receive_thread_loop() {
         int bytes_read = _engine->receive(buf);
         if (bytes_read > 0) {
             // 3. Inspeciona o frame para descobrir o número do protocolo
-            Protocol_Number proto = buf->get_ether_type();
-            bool delivered = Observed::notify(proto, buf);
+
+            bool delivered = Observed::notify(buf->protocol, buf);
 
             if (!delivered) {
                 _engine->free(buf);
@@ -72,13 +70,11 @@ void NIC::receive_thread_loop() {
 // METODO NAO IMPLEMENTADO
 int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
     return -1; // Placeholder
-    }
+}
 
 // Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
-int NIC::send(Buffer buf) {
+int NIC::send(MessagePacket* buf) {
     if (!buf) return -1;
-
-    // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
     int bytes_sent = _engine->send(buf);
     return bytes_sent;
 }
@@ -86,17 +82,13 @@ int NIC::send(Buffer buf) {
 
 // --- Métodos de Gerenciamento de Buffer ---
 
-NIC::Buffer NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
+MessagePacket* NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
    return _engine->alloc(dst, prot, payload_size);
 }
 
 // Recebe um buffer livre e adicione de volta a fila
-void NIC::free(Buffer buf) {
-    if (dynamic_cast<EthernetFrameBuffer*>(buf) && dynamic_cast<RawSocketEngine*>(_engine)) {
-        _engine->free(buf);
-    } else if (dynamic_cast<ShmBufferWrapper*>(buf) && dynamic_cast<SharedMemoryEngine*>(_engine)) {
-        _engine->free(buf);
-    }
+void NIC::free(MessagePacket* buf) {
+    _engine->free(buf);
 }
 
 Ethernet::Address NIC::address() const {

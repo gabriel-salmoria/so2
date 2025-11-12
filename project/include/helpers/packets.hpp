@@ -38,6 +38,7 @@ struct MessagePacket {
     DataType data_type;
     Data data;
     long long timestamp;
+    short protocol;
 } __attribute__((packed));
 
 

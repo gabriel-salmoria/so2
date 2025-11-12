@@ -63,8 +63,8 @@ public:
 
     // --- Métodos da API ---
     int send(Address& from, Address& to, const void* data, unsigned int size) override;
-    int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
-    void free(Buffer buf, Address to);
+    int receive(MessagePacket* buf, Address& from, void* data, unsigned int size) override;
+    void free(MessagePacket* buf, Address to);
 
 
     bool send_packet(DataType type, Ethernet::Address addr, int id);
@@ -75,7 +75,7 @@ public:
     void slave_sync();
     void master_sync();
 
-    bool process(Buffer buf);
+    bool process(MessagePacket* buf);
 
     void delay_req(MessagePacket* packet);
     void delay_resp(MessagePacket* packet);

@@ -3,7 +3,6 @@
 #pragma once
 
 #include "engine.hpp"
-#include "helpers/ethernet_buffer.hpp"
 #include "helpers/traits.hpp"
 #include <atomic>
 #include <mutex>
@@ -18,11 +17,11 @@ public:
 
     // --- Implementação da Interface da Engine ---
 
-    int send(Buffer buf) override;
-    int receive(Buffer buf) override;
+    int send(MessagePacket* buf) override;
+    int receive(MessagePacket* buf) override;
 
-    Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
-    void free(Buffer buf) override;
+    MessagePacket* alloc(Address dst, Protocol_Number prot, unsigned int size) override;
+    void free(MessagePacket* buf) override;
     Address get_self_mac_address();
 
 private:
@@ -40,7 +39,7 @@ private:
     static const unsigned int NUM_BUFFERS = Traits<NIC>::SEND_BUFFERS + Traits<NIC>::RECEIVE_BUFFERS+4000;
 
     // A memória para os objetos de buffer concretos continua pré-alocada.
-    EthernetFrameBuffer _buffer_pool[NUM_BUFFERS];
+    MessagePacket _buffer_pool[NUM_BUFFERS];
 
     unsigned int _pool_head = 1;
     unsigned int _pool_tail = 0;

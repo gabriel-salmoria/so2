@@ -24,12 +24,11 @@
  * the entire lifecycle of the underlying communication stack (Engines, NICs, Protocol).
  */
 template <typename Channel>
-class Communicator : public Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>
+class Communicator : public Concurrent_Observer<typename Channel::MessagePacket*, typename Channel::Port>
 {
 public:
     // --- Type Definitions ---
-    using Observer = Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>;
-    using Buffer = typename Channel::Buffer;
+    using Observer = Concurrent_Observer<typename Channel::MessagePacket*, typename Channel::Port>;
     using Address = typename Channel::Address;
     using Port = typename Channel::Port;
 
@@ -57,7 +56,7 @@ public:
 
 private:
     // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
-    void update(Port port, Buffer buf) override;
+    void update(Port port, MessagePacket* buf);
 
 private:
      // --- Communication Stack Members ---
@@ -135,7 +134,7 @@ bool Communicator<Channel>::send(const void* data, unsigned int size) {
 template <typename Channel>
 bool Communicator<Channel>::receive(MessagePacket* message)
 {
-    Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
+    MessagePacket* buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
 
     if (!buf) {
         return false; // Timeout occurred.
@@ -148,7 +147,7 @@ bool Communicator<Channel>::receive(MessagePacket* message)
 }
 
 template <typename Channel>
-void Communicator<Channel>::update(Port port, Buffer buf)
+void Communicator<Channel>::update(Port port, MessagePacket* buf)
 {
     Observer::update(port, buf);
 }
