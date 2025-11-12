@@ -63,7 +63,7 @@ void TimeSensor::RTTSender() {
 
         int variation = 0;
         for (int i = 0; i < 5; i++) {
-            variation += (i + step) * 10; 
+            variation += (i + step) * 10;
         }
 
         int current_sleep = sleep_time + (variation % 1000);
@@ -77,9 +77,11 @@ void TimeSensor::RTTSender() {
 }
 
 void TimeSensor::RTTReceiver() {
+
+    MessagePacket received_msg;
+    MessagePacket* packet = &received_msg;
+
     while (_running) {
-        Message received_msg;
-        received_msg.resize(sizeof(MessagePacket));
 
         // If no message was returned, skip to next iteration.
         if (!this->_communicator->receive(&received_msg)){
@@ -87,8 +89,6 @@ void TimeSensor::RTTReceiver() {
         };
 
         long long now = now_us();
-
-        auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
 
         if (packet->data.i != 0) {
             std::cout << "[Receptor] <<< Mensagem recebida | Dados: " << packet->data.i << " | New: " << (int)packet->new_flag
@@ -116,7 +116,7 @@ void TimeSensor::RTTReceiver() {
     }
 }
 
-void TimeSensor::handleMessage(const Message& msg) {
+void TimeSensor::handleMessage(const MessagePacket& msg) {
 }
 
 void TimeSensor::process(){

@@ -19,7 +19,7 @@ void Accelerator::initialize() {
     this->_communicator->subscribe(COMMAND_SUBSCRIBE, ACCELERATION_INFO);
 
     _process_thread = std::thread(&Accelerator::process, this);
-    _receiver_thread = std::thread(&Accelerator::handleMessage, this, Message()); // Inicia a thread de recebimento
+    _receiver_thread = std::thread(&Accelerator::handleMessage, this, MessagePacket()); // Inicia a thread de recebimento
 }
 
 void Accelerator::shutdown() {
@@ -40,11 +40,11 @@ void Accelerator::process() {
     }
 }
 
-void Accelerator::handleMessage(const Message& msg) {
+void Accelerator::handleMessage(const MessagePacket& msg) {
     while(_running) {
 
-        Message my_msg;
-        my_msg.resize(sizeof(MessagePacket));
+        MessagePacket my_msg;
+        MessagePacket* packet = &my_msg;
         // If no message was returned, skip to next iteration.
         if (!this->_communicator->receive(&my_msg)){
             continue;
@@ -52,7 +52,6 @@ void Accelerator::handleMessage(const Message& msg) {
 
         long long timestamp = now_us();
 
-        auto packet = reinterpret_cast<MessagePacket*>(my_msg.data());
         std::cout << "[" << _port << "] Acelerador: Novo alvo recebido: " << packet->data.f << "%"
         << " Timestamp: " << timestamp << std::endl;
 

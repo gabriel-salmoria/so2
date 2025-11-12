@@ -55,7 +55,7 @@ void AccelerationSensor::process() {
     }
 }
 
-void AccelerationSensor::handleMessage(const Message& msg) {
+void AccelerationSensor::handleMessage(const MessagePacket& msg) {
     // Sensores geralmente não processam mensagens recebidas
 }
 

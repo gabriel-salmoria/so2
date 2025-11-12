@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "helpers/observer_interfaces.hpp"
-#include "helpers/message.hpp"
+#include "helpers/packets.hpp"
 #include "helpers/ethernet.hpp"
 #include "helpers/traits.hpp"
 
@@ -46,7 +46,7 @@ public:
     bool send(const void* data, unsigned int size);
 
     // Blocking call, message object needs to be instantiated before call
-    bool receive(Message* message);
+    bool receive(MessagePacket* message);
 
     bool subscribe(commandType com, DataType data);
 
@@ -133,7 +133,7 @@ bool Communicator<Channel>::send(const void* data, unsigned int size) {
 
 
 template <typename Channel>
-bool Communicator<Channel>::receive(Message* message)
+bool Communicator<Channel>::receive(MessagePacket* message)
 {
     Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
 
@@ -141,7 +141,7 @@ bool Communicator<Channel>::receive(Message* message)
         return false; // Timeout occurred.
     }
     typename Channel::Address from;
-    int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
+    int payload_size = _channel->receive(buf, from, message, sizeof(MessagePacket));
 
     _channel->free(buf, from);
     return (payload_size > 1);

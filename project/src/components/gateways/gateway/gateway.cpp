@@ -52,8 +52,8 @@ void Gateway::initialize() {
 }
 
 void Gateway::process() {
-    Message received_msg;
-    received_msg.resize(sizeof(MessagePacket));
+    MessagePacket received_msg;
+    MessagePacket* packet = &received_msg;
 
     auto addr = this->_communicator->getAddress().paddr();
 
@@ -61,8 +61,6 @@ void Gateway::process() {
         if (!this->_communicator->receive(&received_msg)){
             continue;
         }
-
-        auto* packet = reinterpret_cast<MessagePacket*>(received_msg.data());
 
         bool to_me = true;
 
@@ -115,6 +113,6 @@ void Gateway::shutdown() {
     if (rtt_receiver_thread.joinable()) rtt_receiver_thread.join();
 }
 
-void Gateway::handleMessage(const Message& msg) {
+void Gateway::handleMessage(const MessagePacket& msg) {
     // The RTT receiver has its own message handling loop.
 }

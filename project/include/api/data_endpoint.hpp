@@ -2,7 +2,7 @@
 
 #include "api/communicator.hpp"
 #include "helpers/packets.hpp"
-#include "helpers/message.hpp"
+#include "helpers/packets.hpp"
 #include "helpers/periodic_timer.hpp"
 
 #include <thread>
@@ -13,15 +13,15 @@
 #include <map>
 #include <atomic>
 #include <semaphore.h>
-#include <memory>       
-#include <cstring>     
+#include <memory>
+#include <cstring>
 #include <iostream>
-#include <algorithm>   
+#include <algorithm>
 
 
 enum class DataEndpointRole {
     Consumer,
-    Producer, 
+    Producer,
     Both      // Faz ambos (ex: um componente "fuser" ou "proxy")
 };
 
@@ -29,11 +29,11 @@ template<typename T>
 class DataEndpoint {
 public:
     DataEndpoint(Communicator<RT_CSVP>* comm, DataType info_type, DataType interest_type)
-        : _comm(comm), 
-          _info_type(info_type), 
-          _interest_type(interest_type), 
+        : _comm(comm),
+          _info_type(info_type),
+          _interest_type(interest_type),
           _running(false),
-          _has_first_interest(false) 
+          _has_first_interest(false)
     {
         _my_port = comm->get_port();
         sem_init(&_interest_sem, 0, 0); // Inicia semáforo em 0
@@ -55,23 +55,23 @@ public:
     }
 
     // para todas as threads e limpa os recursos.
-     
+
     void stop() {
         if (!_running) return;
         _running = false;
-        
+
         _data_cv.notify_all(); // Acorda threads em get_data()
         sem_post(&_interest_sem); // Acorda a thread response_sender
 
         // Interrompe os timers para desbloquear os 'wait()'
-        _response_timer.interrupt(); 
+        _response_timer.interrupt();
         for (auto& timer_ptr : _interest_timers) {
             timer_ptr->interrupt();
         }
 
         if (_message_dispatch_thread.joinable()) _message_dispatch_thread.join();
         if (_response_sender_thread.joinable()) _response_sender_thread.join();
-        
+
         for(auto& th : _interest_sender_threads) {
             if (th.joinable()) th.join();
         }
@@ -116,7 +116,7 @@ public:
     ReceivedData<T> get_data() {
         std::unique_lock<std::mutex> lock(_queue_mutex);
         _data_cv.wait(lock, [this]{ return !_data_queue.empty() || !_running; });
-        
+
         if (!_running) return ReceivedData<T>{}; // Retorna vazio se foi parado
 
         ReceivedData<T> data = _data_queue.front();
@@ -138,13 +138,12 @@ private:
         _comm->subscribe(COMMAND_SUBSCRIBE, _interest_type); // produtor
         }
 
-        Message msg;
-        msg.resize(sizeof(MessagePacket));
+        MessagePacket msg;
+        MessagePacket* packet = &msg;
 
         while (_running) {
             if (!_comm->receive(&msg)) continue; // Espera por uma mensagem
             long long timestamp = now_us();
-            auto* packet = reinterpret_cast<MessagePacket*>(msg.data());
 
             // 1. É uma mensagem de INTERESSE (alguém quer nosso dado)?
             if (packet->data_type == _interest_type) {
@@ -175,7 +174,7 @@ private:
             packet.sender_port = _comm->get_port();
             memcpy(packet.sender_mac, _comm->getAddress().paddr().bytes, 6); // MAC de origem
             packet.data_type = _info_type;
-            
+
             if constexpr (std::is_same_v<T, float>) packet.data.f = value;
             else if constexpr (std::is_same_v<T, int>) packet.data.i = value;
             else static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>, "Endpoint supports only float or int");
@@ -194,13 +193,13 @@ private:
                 long long time_to_next = interest.last_msg_time + interest.period - now;
                 min_time_us = std::min(min_time_us, static_cast<int>(time_to_next));
             }
-            
+
             if (min_time_us <= 0) min_time_us = 1000; // se o tempo já passou, espera 1ms
-            
+
             _response_timer.start_oneshot(std::chrono::microseconds(min_time_us));
             if (_response_timer.wait() == 0) {
                 break; // Timer foi interrompido, sai do loop
-          
+
         }
     }
 }
@@ -223,7 +222,7 @@ private:
             memset(packet.receiver_mac, 0, 6);
             packet.receiver_port = 0; // Publish (via Gateway) na SHM
         }
-        
+
         timer->start_periodic(std::chrono::microseconds(period_us));
 
         while(_running) {
@@ -232,7 +231,7 @@ private:
                 break; // Timer foi interrompido, sai do loop
             }
             _comm->send(&packet, sizeof(packet));
-    
+
         }
     }
 
@@ -256,10 +255,10 @@ private:
         }
 
         if (!already_listed) {
-            std::cout << "[Endpoint " << (int)_comm->get_port() << "] Novo interesse de " 
+            std::cout << "[Endpoint " << (int)_comm->get_port() << "] Novo interesse de "
                       << (int)req.requester_port << " (MAC: " << (int)req.requester_mac[5] << ")" << std::endl;
             _interested_list.push_back(req);
-            
+
             if (!_has_first_interest) {
                 sem_post(&_interest_sem); // Libera a thread de envio
                 _has_first_interest = true;
@@ -281,7 +280,7 @@ private:
         if constexpr (std::is_same_v<T, float>) data.value = packet->data.f;
         else if constexpr (std::is_same_v<T, int>) data.value = packet->data.i;
         else static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>, "Endpoint supports only float or int");
-        
+
         memcpy(data.sender_mac, packet->sender_mac, 6);
         data.sender_port = packet->sender_port;
         data.timestamp_us = timestamp;

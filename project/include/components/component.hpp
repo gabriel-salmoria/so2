@@ -4,7 +4,7 @@
 #include <iostream> // Included for std::cout
 
 #include "api/communicator.hpp"
-#include "helpers/message.hpp"
+#include "helpers/packets.hpp"
 #include "helpers/shm_layout.hpp"
 
 template<typename Protocol>
@@ -21,7 +21,7 @@ public:
     virtual void initialize() = 0;
     virtual void process() = 0;
     virtual void shutdown() = 0;
-    virtual void handleMessage(const Message& msg) = 0; // Lógica para reagir a mensagens
+    virtual void handleMessage(const MessagePacket& msg) = 0; // Lógica para reagir a mensagens
 
     // --- Lifecycle Control Methods (concrete)
     virtual void start() {
