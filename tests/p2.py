@@ -14,7 +14,7 @@ delays = {
 for file in log_files:
     timestamps = {'SpeedSensor': None, 'AccelerationSensor': None}
 
-    with open(file) as f:
+    with open(file, errors='ignore') as f:
         for line in f:
             if "AccelerationSensor" in line:
                 match = pattern.search(line)

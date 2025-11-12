@@ -1,8 +1,11 @@
 #!/bin/bash
 set -e
 
+
+# import arch-specific logic
 source scripts/execute_machines/create_initramfs
 source scripts/execute_machines/boot_machine
+
 
 execute(){
     local n=$1

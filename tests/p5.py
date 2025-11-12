@@ -11,7 +11,7 @@ def analyze_log(log_path):
     offsets = []
     abrupt_sync_lines = []
 
-    with open(log_path, "r") as f:
+    with open(log_path, "r", errors='ignore') as f:
         lines = list(f)
         # Collect offsets and abrupt syncs
         for i, line in enumerate(lines, 1):

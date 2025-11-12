@@ -8,8 +8,8 @@ TARGET_DIR   := build/target
 LIB_DIR      := build/lib
 
 # --- Toolchain and Flags ---
-CXX        := riscv64-linux-gnu-g++
-AR         := riscv64-linux-gnu-ar
+CXX        := g++
+AR         := ar
 CXXFLAGS   := -std=c++17 -MMD -MP -O3 -ffunction-sections -fdata-sections
 CXXFLAGS   += -I$(INCLUDE_DIR)
 LDFLAGS    := -Wl,--gc-sections -Wl,-rpath, -s

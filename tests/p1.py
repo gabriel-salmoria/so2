@@ -11,7 +11,7 @@ def calcular_rtt_arquivo(filepath):
     rtts = []
     pendentes = {}
 
-    with open(filepath, "r") as f:
+    with open(filepath, "r", errors='ignore') as f:
         for linha in f:
             if "[Remetente]" in linha:
                 m = re_remetente.search(linha)
