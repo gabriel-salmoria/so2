@@ -1,6 +1,8 @@
 #pragma once
 #include "helpers/shm_layout.hpp"
 
+#include <iostream>
+#include <iomanip>
 #include <chrono>
 //
 // --- Type Definitions ---
@@ -52,6 +54,52 @@ inline long long now_us() {
     auto tp = system_clock::now();
     auto us = duration_cast<microseconds>(tp.time_since_epoch());
     return us.count();
+}
+
+static void print_packet(MessagePacket* packet){
+    if (!packet) {
+        std::cout << "Packet: nullptr" << std::endl;
+        return;
+    }
+
+    std::cout << "MessagePacket {" << std::endl;
+    std::cout << "  new_flag: " << (packet->new_flag ? "true" : "false") << std::endl;
+
+    std::cout << "  sender_mac: ";
+    for (int i = 0; i < 6; ++i) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
+                  << static_cast<int>(packet->sender_mac[i]);
+        if (i < 5) std::cout << ":";
+    }
+    std::cout << std::dec << std::endl;
+
+    std::cout << "  sender_port: " << static_cast<int>(packet->sender_port) << std::endl;
+
+    std::cout << "  receiver_mac: ";
+    for (int i = 0; i < 6; ++i) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
+                  << static_cast<int>(packet->receiver_mac[i]);
+        if (i < 5) std::cout << ":";
+    }
+    std::cout << std::dec << std::endl;
+
+    std::cout << "  receiver_port: " << static_cast<int>(packet->receiver_port) << std::endl;
+
+    std::cout << "  data_type: " << static_cast<int>(packet->data_type) << std::endl;
+
+    // Print Data union (try to print both float and int representations)
+    std::cout << "  data: { f: " << packet->data.f << ", i: " << packet->data.i << ", bytes: ";
+    for (int i = 0; i < 4; ++i) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0')
+                  << static_cast<int>(packet->data.bytes[i]);
+        if (i < 3) std::cout << " ";
+    }
+    std::cout << std::dec << " }" << std::endl;
+
+    std::cout << "  timestamp: " << packet->timestamp << std::endl;
+    std::cout << "  protocol: 0x" << std::hex << std::setw(4) << packet->protocol << std::endl;
+
+    std::cout << "}" << std::endl;
 }
 
 // struture to represent data interes

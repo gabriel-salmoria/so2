@@ -1,71 +1,18 @@
-// Salve como: project/src/api/raw_socket_engine.cpp
-
-#include <ratio>
 #include <stdexcept>
 #include <iostream>
-#include <iomanip>
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
 #include <semaphore.h>
-#include <thread>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
-#include <chrono>
 
 #include "api/raw_socket_engine.hpp"
 #include "helpers/packets.hpp"
-
-void print_packet(MessagePacket* packet){
-    if (!packet) {
-        std::cout << "Packet: nullptr" << std::endl;
-        return;
-    }
-
-    std::cout << "MessagePacket {" << std::endl;
-    std::cout << "  new_flag: " << (packet->new_flag ? "true" : "false") << std::endl;
-
-    std::cout << "  sender_mac: ";
-    for (int i = 0; i < 6; ++i) {
-        std::cout << std::hex << std::setw(2) << std::setfill('0')
-                  << static_cast<int>(packet->sender_mac[i]);
-        if (i < 5) std::cout << ":";
-    }
-    std::cout << std::dec << std::endl;
-
-    std::cout << "  sender_port: " << static_cast<int>(packet->sender_port) << std::endl;
-
-    std::cout << "  receiver_mac: ";
-    for (int i = 0; i < 6; ++i) {
-        std::cout << std::hex << std::setw(2) << std::setfill('0')
-                  << static_cast<int>(packet->receiver_mac[i]);
-        if (i < 5) std::cout << ":";
-    }
-    std::cout << std::dec << std::endl;
-
-    std::cout << "  receiver_port: " << static_cast<int>(packet->receiver_port) << std::endl;
-
-    std::cout << "  data_type: " << static_cast<int>(packet->data_type) << std::endl;
-
-    // Print Data union (try to print both float and int representations)
-    std::cout << "  data: { f: " << packet->data.f << ", i: " << packet->data.i << ", bytes: ";
-    for (int i = 0; i < 4; ++i) {
-        std::cout << std::hex << std::setw(2) << std::setfill('0')
-                  << static_cast<int>(packet->data.bytes[i]);
-        if (i < 3) std::cout << " ";
-    }
-    std::cout << std::dec << " }" << std::endl;
-
-    std::cout << "  timestamp: " << packet->timestamp << std::endl;
-    std::cout << "  protocol: 0x" << std::hex << std::setw(4) << packet->protocol << std::endl;
-
-    std::cout << "}" << std::endl;
-}
-
 
 
 // --- Inicialização do ponteiro estático ---
@@ -90,11 +37,12 @@ RawSocketEngine::RawSocketEngine() {
         throw std::runtime_error("Failed to initialize raw socket.");
     }
 
-    /* --- Configuração para SIGIO (Propagação Imediata) ---
-    _instance_for_handler = this; // Aponta a variável estática para esta instância
-    sem_init(&_sem_packet_received, 0, 0); // Inicializa o semáforo com 0
-    signal(SIGIO, packet_arrival_handler); // Registra o handler para o sinal SIGIO
-    fcntl(_socket_fd, F_SETOWN, getpid()); // Define este processo como o "dono" do socket para receber o sinal
+    sem_init(&_sem_packet_received, 0, 0);          // Inicializa o semáforo com 0
+
+    /*
+    _instance_for_handler = this;                   // Aponta a variável estática para esta instância
+    signal(SIGIO, packet_arrival_handler);          // Registra o handler para o sinal SIGIO
+    fcntl(_socket_fd, F_SETOWN, getpid());          // Define este processo como o "dono" do socket para receber o sinal
     int flags = fcntl(_socket_fd, F_GETFL);
     fcntl(_socket_fd, F_SETFL, flags | O_ASYNC); // Habilita o modo I/O assíncrono no socket
     */
@@ -152,7 +100,6 @@ int RawSocketEngine::receive(MessagePacket* packet) {
     // Loop para garantir que lemos um pacote que não foi enviado por nós mesmos.
     // Como o socket agora é assíncrono, a chamada recvfrom retorna imediatamente.
     while (true) {
-        // sem_wait(&_sem_packet_received);
         bytes_read = recvfrom(_socket_fd, packet, max_size, 0, NULL, NULL);
 
         if (bytes_read <= 0){
