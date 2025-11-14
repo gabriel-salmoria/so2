@@ -131,46 +131,41 @@ def print_gmp_report(leader_groups, initial_members, final_members, leader_event
     Imprime um relatório formatado dos dados do GMP.
     """
     
-    print("--- Relatório de Histórico do GMP (Reconstruído dos Logs) ---")
-    print("\n" + "="*30)
-    print("  Relatório dos Líderes de Grupo")
-    print("="*30)
+    print("Part 1: Group Leader Report:")
 
     leader_vms = sorted(leader_groups.keys())
     if not leader_vms:
-        print("Nenhum dado de líder encontrado.")
+        print("No leader data found.")
     
     for vm_id in leader_vms:
         group_id = leader_groups[vm_id]
-        print(f"\nLíder: {vm_id} (Grupo {group_id})")
+        print(f"\nGroup {group_id} (Leader {vm_id}):")
         
         init_m = sorted(initial_members.get(vm_id, []))
         final_m = sorted(final_members.get(vm_id, []))
         events = leader_events.get(vm_id, [])
 
-        print(f"  Membros Iniciais: [{', '.join(init_m)}]")
-        print(f"  Membros Finais:   [{', '.join(final_m)}]")
+        print(f"  Initial Members: [{', '.join(init_m)}]")
+        print(f"  Final  Members:  [{', '.join(final_m)}]")
         if events:
-            print(f"  Log de Eventos:   [{', '.join(events)}]")
+            print(f"  Events log:   [{', '.join(events)}]")
         else:
-            print(f"  Log de Eventos:   []")
+            print(f"  Events log:   []")
 
-    print("\n" + "="*30)
-    print("  Estatísticas de Migração de Grupo")
-    print("="*30)
+    print("\nPart 2: Group Migration Report\n")
     
-    print("\nEstatísticas Gerais:")
-    print(f"  - Total de Trocas de Grupo: {stats['total_changes']}")
-    print(f"  - VMs que mudaram: {len(stats['changed_vms'])} {stats['changed_vms']}")
-    print(f"  - VMs Estáveis:    {len(stats['stable_vms'])} {stats['stable_vms']}")
+    print( "    General Statistics:")
+    print(f"  - Total Group changes: {stats['total_changes']}")
+    print(f"  - Travelling VMs: {len(stats['changed_vms'])} {stats['changed_vms']}")
+    print(f"  - Unmoved VMs:    {len(stats['stable_vms'])} {stats['stable_vms']}")
 
-    print("\nMatriz de Migração (De -> Para):")
+    print( "\n    Migration Matrix (From -> To):")
     
     # Cabeçalho
-    print("      Para: ", end="")
+    print("        To: ", end="")
     for i in range(4):
         print(f"{i:^3}", end=" ")
-    print("\n   De:")
+    print("\n  From:")
     
     # Linhas
     for from_g in range(4):
@@ -183,8 +178,6 @@ def print_gmp_report(leader_groups, initial_members, final_members, leader_event
                 print(f"{count:^3}", end=" ")
         print() # Nova linha
         
-    print("\n--- Fim do Relatório ---")
-
 if __name__ == "__main__":
     pasta_logs = "logs"
     

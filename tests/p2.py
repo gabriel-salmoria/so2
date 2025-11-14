@@ -1,8 +1,21 @@
 import re
+import os
 import glob
 import statistics
 
-log_files = glob.glob("logs/vm*.log")  # all vm*.log in logs/
+log_files_list = glob.glob("logs/vm*.log")  # all vm*.log in logs/
+
+# Ordena a lista de arquivos numericamente
+try:
+    log_files = sorted(
+        log_files_list,
+        # Extrai o número da VM do nome do arquivo (ex: vm_10.log -> 10)
+        key=lambda path: int(os.path.basename(path).split('_')[-1].split('.')[0])
+    )
+except ValueError:
+    print("Erro: Não foi possível fazer parse dos números das VMs para ordenar.")
+    print("Arquivos encontrados:", log_files_list)
+    log_files = [] # Evita falha
 
 pattern = re.compile(r".*Timestamp: (\d+)")
 
