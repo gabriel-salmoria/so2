@@ -84,9 +84,14 @@ boot_multiple_machines() {
         sleep "$sim_time"
         echo "[BOOT] Stopping all VMs..."
         for pid in "${pids[@]}"; do
-            kill "$pid" 2>/dev/null
+            kill -9 "$pid" 2>/dev/null
         done
-        pkill -9 qemu-system-x86_64 || true
+        pkill -9 -f  qemu-system-x86_64 || true
         echo "[BOOT] All VMs terminated."
     fi
+
+    sleep 1
+    pkill -u "$USER" -9 qemu-system-x86_64 || true
+    pgrep -fa 'qemu-system-x86_64' | grep '230\.0\.0\.1:1234' | awk '{print $1}' | xargs -r kill -9
+
 }

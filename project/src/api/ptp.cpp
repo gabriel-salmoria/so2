@@ -85,7 +85,7 @@ void PTP::scramble_time(){
     if (settimeofday(&tv, NULL) != 0)
         perror("settimeofday");
     else
-        printf("[BOOT] clock offset applied (%ld us)\n", offset);
+        printf("[BOOT] clock offset applied (%lld us)\n", offset);
 
 }
 
