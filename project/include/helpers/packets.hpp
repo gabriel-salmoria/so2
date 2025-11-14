@@ -17,6 +17,11 @@ inline constexpr DataType TIME_SYNC_MASTER         = 11;
 inline constexpr DataType TIME_SYNC_DELAY_REQ      = 12;
 inline constexpr DataType TIME_SYNC_DELAY_RESP     = 13;
 
+// DataTypes para o Group Membership Protocol (GMP)
+inline constexpr DataType GROUP_JOIN_REQUEST       = 20;
+inline constexpr DataType GROUP_JOIN_ACK           = 21;
+inline constexpr DataType GROUP_LEAVE_NOTICE       = 22;
+
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;
 
@@ -33,6 +38,7 @@ struct MessagePacket {
     uint8_t receiver_mac[6];
     uint8_t sender_mac[6];
     uint16_t protocol;
+    uint8_t group_id; // ID do grupo para filtragem no RawSocketEngine
 
 
     Port sender_port;
@@ -84,6 +90,8 @@ static void print_packet(MessagePacket* packet){
     std::cout << std::dec << std::endl;
 
     std::cout << "  receiver_port: " << static_cast<int>(packet->receiver_port) << std::endl;
+    
+    std::cout << "  group_id: " << static_cast<int>(packet->group_id) << std::endl; // Linha adicionada para debug
 
     std::cout << "  data_type: " << static_cast<int>(packet->data_type) << std::endl;
 

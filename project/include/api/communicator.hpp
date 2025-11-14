@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <memory>
+#include <atomic> // Para std::atomic
 
 #include "helpers/observer_interfaces.hpp"
 #include "helpers/packets.hpp"
@@ -14,6 +15,7 @@
 #include "api/raw_socket_engine.hpp"
 #include "api/rt_csvp.hpp"
 #include "api/ptp.hpp"
+#include "api/gmp.hpp" // Inclui o GMP
 
 /**
  * @class Communicator
@@ -68,9 +70,11 @@ private:
     std::unique_ptr<NIC> _raw_socket_nic; // Only created for the Gateway
     std::unique_ptr<Channel> _channel;
     std::unique_ptr<PTP> _sptp_protocol;
+    std::unique_ptr<GMP> _gmp_protocol; // Protocolo GMP
 
     Port _port;        // The port this communicator is bound to
     Address _address;  // The full address this communicator is bound to
+    std::atomic<int> _current_group_id; // Estado de grupo centralizado
 };
 
 
@@ -79,6 +83,7 @@ private:
 template <typename Channel>
 Communicator<Channel>::Communicator(bool enable_network_interface)
 {
+    _current_group_id.store(0); // Inicializa com o grupo padrão
     // Initialize the shared memory and get my port
     _shm_engine = std::make_unique<SharedMemoryEngine>(enable_network_interface);
     _port = _shm_engine->getPort();
@@ -89,7 +94,9 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
 
     // Conditionally initialize the Raw Socket interface for inter-VM communication.
     if (enable_network_interface) {
-        _raw_socket_engine = std::make_unique<RawSocketEngine>();
+        // Passa o estado do grupo para a engine
+        _raw_socket_engine = std::make_unique<RawSocketEngine>(&_current_group_id);
+
         _raw_socket_nic = std::make_unique<NIC>(_raw_socket_engine.get());
         auto mac = Ethernet::Address(_raw_socket_engine->get_self_mac_address());
         _address = Address(mac, _port);
@@ -105,7 +112,11 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
     _channel->attach(this, (Port)1);
 
     if (enable_network_interface && _raw_socket_nic) {
+        // PTP deve ser criado primeiro
         _sptp_protocol = std::make_unique<PTP>(_raw_socket_nic.get());
+
+        // GMP é criado, recebendo o estado e o ponteiro do PTP
+        _gmp_protocol = std::make_unique<GMP>(_raw_socket_nic.get(), &_current_group_id, _sptp_protocol.get());
     }
 }
 

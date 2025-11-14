@@ -29,7 +29,12 @@ void RawSocketEngine::packet_arrival_handler(int signum) {
 }
 
 
-RawSocketEngine::RawSocketEngine() {
+RawSocketEngine::RawSocketEngine(std::atomic<int>* group_id_state)
+    : _group_id_state(group_id_state)
+{
+    if (!_group_id_state) {
+        throw std::invalid_argument("RawSocketEngine: group_id_state não pode ser nulo.");
+    }
     // 1. Inicia o socket raw
     _socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
     if (_socket_fd < 0) {
@@ -105,8 +110,14 @@ int RawSocketEngine::receive(MessagePacket* packet) {
         if (bytes_read <= 0){
             continue;
         }
+        
+        // FILTRO DE GRUPO
+        // A VM só "ouve" pacotes que estão etiquetados com o ID do seu grupo atual.
+        if (packet->group_id != _group_id_state->load()) {
+            continue; // Ignora o pacote
+        }
 
-        if (packet->protocol != Ethernet::PTP and packet->protocol != Ethernet::RT_CSVP){
+        if (packet->protocol != Ethernet::PTP and packet->protocol != Ethernet::RT_CSVP and packet->protocol != Ethernet::GMP){
             continue;
         }
 
@@ -169,6 +180,11 @@ void RawSocketEngine::free(MessagePacket* packet) {
 
 
 int RawSocketEngine::send(MessagePacket* packet) {
+    
+    // ETIQUETA DE GRUPO
+    // Etiqueta todo pacote de saída com o ID do grupo atual da VM.
+    packet->group_id = _group_id_state->load();
+    
     struct sockaddr_ll dest_address;
 
     dest_address.sll_ifindex = _interface_index;

@@ -12,7 +12,11 @@
 
 class RawSocketEngine : public Engine {
 public:
-    RawSocketEngine();
+    /**
+     * @brief Construtor
+     * @param group_id_state Ponteiro para o estado de grupo atômico no Communicator
+     */
+    RawSocketEngine(std::atomic<int>* group_id_state);
     ~RawSocketEngine() override;
 
     // --- Implementação da Interface da Engine ---
@@ -30,6 +34,7 @@ private:
     static RawSocketEngine* _instance_for_handler; // Ponteiro para a instância, para ser usado pelo handler estático
     sem_t _sem_packet_received; // Semáforo para notificar a thread de recebimento
 
+    std::atomic<int>* _group_id_state; // Ponteiro para o estado de grupo
 private:
     int _socket_fd;
     int _interface_index;

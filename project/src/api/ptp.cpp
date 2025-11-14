@@ -15,6 +15,9 @@
 
 #include "helpers/packets.hpp"
 
+// Valor padrão do mestre, usado apenas na inicialização
+const Ethernet::Address INITIAL_MASTER_MAC{{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
+
 
 // This constructor is only attached to the raw socket NIC.
 PTP::PTP(NIC* raw_socket_nic)
@@ -22,7 +25,8 @@ PTP::PTP(NIC* raw_socket_nic)
       _raw_socket_nic(raw_socket_nic),
       _sync_data(),
       last_msg_timestamp(0),
-      have_synced(false)
+      have_synced(false),
+      _current_master_mac(INITIAL_MASTER_MAC) // Inicializa o mestre
 {
 
     if (!_raw_socket_nic) {
@@ -33,7 +37,7 @@ PTP::PTP(NIC* raw_socket_nic)
     my_mac = _raw_socket_nic->address();
     _raw_socket_nic->attach(this, Ethernet::PTP);
 
-    if (my_mac == MASTER_MAC) {
+    if (my_mac == _current_master_mac) {
         std::cout << "[SPTP] Iniciando em modo MESTRE." << std::endl;
         this->is_master = true;
         periodic_sync_thread = std::thread(&PTP::master_sync, this);
@@ -41,7 +45,7 @@ PTP::PTP(NIC* raw_socket_nic)
     }
 
     else {
-        std::cout << "[SPTP] Iniciando em modo ESCRAVO. Sincronizando com " << MASTER_MAC.to_string() << std::endl;
+        std::cout << "[SPTP] Iniciando em modo ESCRAVO. Sincronizando com " << _current_master_mac.to_string() << std::endl;
         this->is_master = false;
         periodic_sync_thread = std::thread(&PTP::slave_sync, this);
     }
@@ -150,7 +154,7 @@ void PTP::slave_sync() {
 
         if (last_msg_timestamp + max_no_sync_time_us <= now){
             std::cout << "[SPTP Escravo] Enviando sync request broadcast." << std::endl;
-            send_packet(TIME_SYNC_REQUEST, MASTER_MAC, 0);
+            send_packet(TIME_SYNC_REQUEST, _current_master_mac, 0);
         }
     }
 }
@@ -189,7 +193,7 @@ void PTP::delay_req(MessagePacket* packet) {
         // t3
         _sync_data.update_value(packet->data.i, DELAY_REQ, now);
 
-        send_packet(TIME_SYNC_DELAY_REQ, MASTER_MAC, packet->data.i);
+        send_packet(TIME_SYNC_DELAY_REQ, _current_master_mac, packet->data.i);
     }
 
     // update the clock
@@ -221,6 +225,21 @@ void PTP::delay_resp(MessagePacket* packet) {
 }
 
 
+/**
+ * @brief [NOVA FUNÇÃO] Define um novo mestre PTP.
+ * Chamado pelo GMP ao trocar de grupo.
+ */
+void PTP::setMaster(const Ethernet::Address& new_master_mac) {
+    // Se o MAC for nulo, paramos a sincronização
+    if (new_master_mac == Ethernet::Address()) {
+        std::cout << "[SPTP Escravo] Mestre PTP removido (aguardando novo grupo)." << std::endl;
+    } else {
+        std::cout << "[SPTP Escravo] Novo mestre PTP definido: " << new_master_mac.to_string() << std::endl;
+    }
+    _current_master_mac = new_master_mac;
+    // Limpa o histórico de amostras para forçar uma nova sincronização
+    std::memset(_sync_data.samples.data(), 0, sizeof(SyncSample) * _sync_data.samples.size());
+}
 
 
 void PTP::update_clock() {
@@ -265,8 +284,8 @@ void PTP::update_clock() {
         tv.tv_sec  = corrected_us / 1'000'000;
         tv.tv_usec = corrected_us % 1'000'000;
         if (tv.tv_usec < 0) {
-            tv.tv_usec += 1'000'000;
             tv.tv_sec  -= 1;
+            tv.tv_usec += 1'000'000;
         }
 
         if (settimeofday(&tv, nullptr) == 0) {

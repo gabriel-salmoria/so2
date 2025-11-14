@@ -82,6 +82,12 @@ public:
     void delay_req(MessagePacket* packet);
     void delay_resp(MessagePacket* packet);
 
+    /**
+     * @brief Permite que o GMP altere dinamicamente o mestre PTP.
+     * @param new_master_mac O MAC do novo mestre.
+     */
+    void setMaster(const Ethernet::Address& new_master_mac);
+
 private:
     NIC* _raw_socket_nic;
     std::thread periodic_sync_thread;
@@ -97,8 +103,9 @@ private:
      * !! IMPORTANTE: Mude este valor para o MAC real do seu Mestre (ex: vm_0) !!
      */
     // const Ethernet::Address MASTER_MAC = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x00 };
-    const Ethernet::Address MASTER_MAC{{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
+    // const Ethernet::Address MASTER_MAC{{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
     Ethernet::Address my_mac;
+    Ethernet::Address _current_master_mac; // Mestre PTP agora é dinâmico
 
     // --- Estado de Sincronização ---
 

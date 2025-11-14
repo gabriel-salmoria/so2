@@ -12,7 +12,8 @@ public:
 
     enum EtherType : Protocol {
         PTP = 0x88B5, // Clock Synchronization Protocol
-        RT_CSVP = 0x88B6 // CRITICAL SYSTEM VEHICULAR PROTOCOL
+        RT_CSVP = 0x88B6, // CRITICAL SYSTEM VEHICULAR PROTOCOL
+        GMP = 0x88B7 // Group Membership Protocol
     };
 
     struct Address {
@@ -70,4 +71,10 @@ public:
 
     // Apenas a DECLARAÇÃO da constante estática
     static const Address BROADCAST;
+
+    // MACs estáticos para os Líderes de Grupo
+    static const Address LEADER_GROUP_0;
+    static const Address LEADER_GROUP_1;
+    static const Address LEADER_GROUP_2;
+    static const Address LEADER_GROUP_3;
 };
