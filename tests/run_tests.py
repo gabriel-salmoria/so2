@@ -9,6 +9,7 @@ titles = {
     'p2.py': 'Inter-component (Intra-VM) messages',
     'p4.py': 'Interest and periodic responses',
     'p5.py': 'Time synchronization messages',
+    'p6.py': 'Group Membership Protocol (GMP) messages',
 }
 
 for test in test_files:

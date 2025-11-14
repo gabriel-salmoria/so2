@@ -3,6 +3,9 @@
 #include <thread>
 #include <atomic>
 #include <map>
+// #include <vector> // Removido
+// #include <set>    // Removido
+#include <string> // Para o histórico
 
 #include "helpers/traits.hpp"
 #include "helpers/ethernet.hpp"
@@ -53,6 +56,12 @@ private:
      * @brief Obtém o MAC do líder para um determinado ID de grupo.
      */
     Ethernet::Address get_leader_mac(int group_id);
+    
+    /**
+     * @brief Converte um MAC para um ID de VM (ex: "VM_05")
+     */
+    std::string mac_to_vm_id_str(const Ethernet::Address& mac);
+    std::string mac_to_vm_id_str(const uint8_t* mac_bytes);
 
 private:
     NIC* _raw_socket_nic;
@@ -61,6 +70,7 @@ private:
 
     // --- Estado do Grupo ---
     Ethernet::Address _my_mac;
+    std::string _my_vm_id_str; // String formatada (ex: "VM_05")
     bool _is_group_leader;
     int _my_static_group_id; // O grupo ao qual pertenço (se for líder) ou começo (se membro)
 

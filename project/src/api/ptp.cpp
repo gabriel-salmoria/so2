@@ -18,7 +18,6 @@
 // Valor padrão do mestre, usado apenas na inicialização
 const Ethernet::Address INITIAL_MASTER_MAC{{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
 
-
 // This constructor is only attached to the raw socket NIC.
 PTP::PTP(NIC* raw_socket_nic)
     : Protocol<NIC, PTP>(raw_socket_nic, Traits<PTP>::ETHERNET_PROTOCOL_NUMBER),
@@ -37,13 +36,39 @@ PTP::PTP(NIC* raw_socket_nic)
     my_mac = _raw_socket_nic->address();
     _raw_socket_nic->attach(this, Ethernet::PTP);
 
-    if (my_mac == _current_master_mac) {
+    bool am_i_a_leader = false;
+    if (my_mac == Ethernet::LEADER_GROUP_0 || 
+        my_mac == Ethernet::LEADER_GROUP_1 ||
+        my_mac == Ethernet::LEADER_GROUP_2 ||
+        my_mac == Ethernet::LEADER_GROUP_3) {
+        am_i_a_leader = true;
+    }
+
+    // O mestre PTP inicial DEVE ser o líder do grupo inicial desta VM.
+    // (Calcula o grupo inicial exatamente como o GMP faz)
+    int my_initial_group = 0;
+    if (am_i_a_leader) {
+        if (my_mac == Ethernet::LEADER_GROUP_1) my_initial_group = 1;
+        else if (my_mac == Ethernet::LEADER_GROUP_2) my_initial_group = 2;
+        else if (my_mac == Ethernet::LEADER_GROUP_3) my_initial_group = 3;
+    } else {
+        int vm_number = static_cast<int>(my_mac.bytes[5]);
+        my_initial_group = (vm_number / 3) % 4;
+    }
+    
+    // Define o mestre PTP inicial para o líder do meu próprio grupo
+    if (my_initial_group == 0) _current_master_mac = Ethernet::LEADER_GROUP_0;
+    else if (my_initial_group == 1) _current_master_mac = Ethernet::LEADER_GROUP_1;
+    else if (my_initial_group == 2) _current_master_mac = Ethernet::LEADER_GROUP_2;
+    else if (my_initial_group == 3) _current_master_mac = Ethernet::LEADER_GROUP_3;
+
+
+    if (am_i_a_leader) {
         std::cout << "[SPTP] Iniciando em modo MESTRE." << std::endl;
         this->is_master = true;
         periodic_sync_thread = std::thread(&PTP::master_sync, this);
 
     }
-
     else {
         std::cout << "[SPTP] Iniciando em modo ESCRAVO. Sincronizando com " << _current_master_mac.to_string() << std::endl;
         this->is_master = false;
