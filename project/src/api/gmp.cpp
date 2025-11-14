@@ -90,8 +90,8 @@ void GMP::member_loop() {
     while (_running) {
         std::this_thread::sleep_for(std::chrono::seconds(10));
 
-        // Probabilidade de 20% de tentar trocar de grupo
-        if (prob_dist(gen) < 20) {
+        // Probabilidade de 50% de tentar trocar de grupo
+        if (prob_dist(gen) < 50) {
             int current_group = _group_id_state->load();
             int new_group_id = current_group;
 
