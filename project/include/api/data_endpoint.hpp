@@ -2,7 +2,6 @@
 
 #include "api/communicator.hpp"
 #include "helpers/packets.hpp"
-#include "helpers/packets.hpp"
 #include "helpers/periodic_timer.hpp"
 
 #include <thread>
@@ -17,6 +16,8 @@
 #include <cstring>
 #include <iostream>
 #include <algorithm>
+#include <climits>
+#include <optional>
 
 
 enum class DataEndpointRole {
@@ -37,6 +38,17 @@ public:
     {
         _my_port = comm->get_port();
         sem_init(&_interest_sem, 0, 0); // Inicia semáforo em 0
+    }
+
+    DataEndpoint(Communicator<RT_CSVP>* comm, DataType info_type)
+        :_comm(comm),
+        _info_type(info_type),
+        _interest_type(std::nullopt),
+        _running(false),
+        _has_first_interest(false)
+    {
+        _my_port = comm->get_port();
+        sem_init(&_interest_sem, 0 ,0);
     }
 
     ~DataEndpoint() {
@@ -98,8 +110,13 @@ public:
      * @param is_external True se o interesse for para outras VMs (via RawSocket),
      * False se for para a SHM local.
      */
+
     void subscribe(int period_us, bool is_external) {
 
+        if (!_interest_type.has_value()) {
+            std::cerr << "[DataEndpoint] ERRO: Tentativa de 'subscribe' num endpoint 'Publisher-Only'." << std::endl;
+            return; // Impede a criação da thread
+        }
         // Guarda o ponteiro do timer para podermos interrompê-lo no stop()
         std::unique_ptr<PeriodicTimer> timer = std::make_unique<PeriodicTimer>();
         _interest_timers.push_back(std::move(timer));
@@ -124,6 +141,30 @@ public:
         return data;
     }
 
+    void publish_direct(T value, bool is_external = false) {
+            MessagePacket packet;
+            packet.sender_port = _my_port;
+            packet.data_type = _info_type; // Usa o info_type do endpoint
+            packet.timestamp = now_us();   // Carimba o tempo de envio
+
+            // Coloca o valor no pacote
+            if constexpr (std::is_same_v<T, float>) packet.data.f = value;
+            else if constexpr (std::is_same_v<T, int>) packet.data.i = value;
+            else static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>, "Endpoint supports only float or int");
+
+            if (is_external) {
+                memcpy(packet.sender_mac, _comm->getAddress().paddr().bytes, 6);
+                memset(packet.receiver_mac, 0xFF, 6); // Broadcast MAC
+                packet.receiver_port = 1; // Gateway port
+            } else {
+                memset(packet.sender_mac, 0, 6); // MAC 00 para SHM
+                memset(packet.receiver_mac, 0, 6);
+                packet.receiver_port = 0; // Publish (via Gateway) na SHM
+            }
+            
+            _comm->send(&packet, sizeof(packet));
+    }
+
 private:
 
     // Thread única que recebe todas as mensagens (Interesse e Dados)
@@ -134,8 +175,8 @@ private:
         }
 
 
-        if (_role == DataEndpointRole::Producer || _role == DataEndpointRole::Both) {
-        _comm->subscribe(COMMAND_SUBSCRIBE, _interest_type); // produtor
+        if ((_role == DataEndpointRole::Producer || _role == DataEndpointRole::Both) && _interest_type.has_value()) {
+        _comm->subscribe(COMMAND_SUBSCRIBE, _interest_type.value()); // produtor
         }
 
         MessagePacket msg;
@@ -143,15 +184,14 @@ private:
 
         while (_running) {
             if (!_comm->receive(&msg)) continue; // Espera por uma mensagem
-            long long timestamp = now_us();
 
             // 1. É uma mensagem de INTERESSE (alguém quer nosso dado)?
-            if (packet->data_type == _interest_type) {
+            if (_interest_type.has_value() && packet->data_type == _interest_type.value()) {
                 handle_interest_message(packet);
             }
             // 2. É uma mensagem de DADOS (é um dado que nós queríamos)?
             else if (packet->data_type == _info_type) {
-                handle_data_message(packet, timestamp);
+                handle_data_message(packet);
             }
         }
     }
@@ -179,22 +219,27 @@ private:
             else if constexpr (std::is_same_v<T, int>) packet.data.i = value;
             else static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>, "Endpoint supports only float or int");
 
-            int min_time_us = 90000; // Sleep padrão
+            int min_time_us = INT_MAX;
 
             std::lock_guard<std::mutex> lock(_list_mutex);
             for (auto& interest : _interested_list) {
                 if (interest.last_msg_time + interest.period <= now) {
                     memcpy(packet.receiver_mac, interest.requester_mac, 6);
                     packet.receiver_port = interest.requester_port;
+                    packet.timestamp = now_us();
                     _comm->send(&packet, sizeof(packet));
-                    interest.last_msg_time = now;
+                    interest.last_msg_time = packet.timestamp;
                 }
                 // Calcula o tempo de espera até a próxima expiração de qualquer consumidor
                 long long time_to_next = interest.last_msg_time + interest.period - now;
-                min_time_us = std::min(min_time_us, static_cast<int>(time_to_next));
+                if (time_to_next > 0) {
+                    min_time_us = std::min(min_time_us, static_cast<int>(time_to_next));
+                }
             }
 
-            if (min_time_us <= 0) min_time_us = 1000; // se o tempo já passou, espera 1ms
+            if (min_time_us == INT_MAX) {
+                min_time_us = 1000; // 1ms
+            }
 
             _response_timer.start_oneshot(std::chrono::microseconds(min_time_us));
             if (_response_timer.wait() == 0) {
@@ -210,7 +255,7 @@ private:
     void interest_sender_loop(int period_us, bool is_external, PeriodicTimer* timer) {
         MessagePacket packet;
         packet.sender_port = _comm->get_port();
-        packet.data_type = _interest_type;
+        packet.data_type = _interest_type.value();
         packet.data.f = static_cast<float>(period_us);
 
         if (is_external) {
@@ -269,7 +314,7 @@ private:
     /**
      * @brief (Handler Interno) Processa uma mensagem de dados recebida.
      */
-    void handle_data_message(MessagePacket* packet, long long timestamp) {
+    void handle_data_message(MessagePacket* packet) {
 
         if(packet->sender_port == _my_port) {
             // Ignora dados enviados por nós mesmos
@@ -283,7 +328,7 @@ private:
 
         memcpy(data.sender_mac, packet->sender_mac, 6);
         data.sender_port = packet->sender_port;
-        data.timestamp_us = timestamp;
+        data.timestamp_us = packet->timestamp;
 
         {
             std::lock_guard<std::mutex> lock(_queue_mutex);
@@ -295,7 +340,7 @@ private:
     // --- Membros Comuns ---
     Communicator<RT_CSVP>* _comm;
     DataType _info_type;
-    DataType _interest_type;
+    std::optional<DataType> _interest_type;
     std::atomic<bool> _running;
     std::atomic<DataEndpointRole> _role;
     Port _my_port;
