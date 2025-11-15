@@ -31,6 +31,7 @@ struct MessagePacket {
     Data data;
 
     long long timestamp;
+    uint32_t mac; // MAC (Message Authentication Code) for data integrity
 } __attribute__((packed));
 
 

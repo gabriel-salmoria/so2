@@ -68,6 +68,8 @@ public:
         Observed::detach(obs, prot);
     }
 
+    void block_peer(uint8_t peer_id);
+
     Ethernet::Address address() const;
 private:
     // A função que executa em loop na thread dedicada de recebimento (_receive_thread)
