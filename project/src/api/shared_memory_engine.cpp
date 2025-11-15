@@ -46,7 +46,7 @@ SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), 
     }
 
     // 1. Get the key for the shared memory segment.
-    key_t key = ftok(ftok_file, SHARED_MEMORY_KEY);
+    key_t key = ftok(ftok_file, Traits<SharedMemoryEngine>::SHARED_MEMORY_KEY);
     if (key == -1) {
         throw std::runtime_error("SharedMemoryEngine: ftok failed to create a key.");
     }

@@ -5,25 +5,7 @@
 #include <iomanip>
 #include <chrono>
 //
-// --- Type Definitions ---
-inline constexpr DataType ACCELERATION_INFO        = 1;
-inline constexpr DataType SPEED_INFO               = 2;
-inline constexpr DataType RTT_INFO                 = 3;
-inline constexpr DataType ACCELERATION_INTEREST    = 4;
-inline constexpr DataType SPEED_INTEREST           = 5;
 
-inline constexpr DataType TIME_SYNC_REQUEST        = 10;
-inline constexpr DataType TIME_SYNC_MASTER         = 11;
-inline constexpr DataType TIME_SYNC_DELAY_REQ      = 12;
-inline constexpr DataType TIME_SYNC_DELAY_RESP     = 13;
-
-// DataTypes para o Group Membership Protocol (GMP)
-inline constexpr DataType GROUP_JOIN_REQUEST       = 20;
-inline constexpr DataType GROUP_JOIN_ACK           = 21;
-inline constexpr DataType GROUP_LEAVE_NOTICE       = 22;
-
-const long long PERIOD_VMS_US = 90'000;
-const long long PERIOD_SHM_US = 9'000;
 
 // union to make the data be flexible. if needed, we can change later.
 // this is the best way to define a variable number of types in C/C++

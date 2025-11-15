@@ -155,12 +155,11 @@ bool PTP::send_packet(DataType type, Ethernet::Address addr, int id){
 void PTP::master_sync() {
     std::cout << "[SPTP Mestre] Thread 'MasterSync' iniciada." << std::endl;
 
-    long long master_period_us = 200'000;
     int message_counter = 1;
     int message_end = 40;
 
     while (true) {
-        std::this_thread::sleep_for(std::chrono::microseconds(master_period_us));
+        std::this_thread::sleep_for(std::chrono::microseconds(Traits<PTP>::MASTER_SYNC_PERIOD_US));
         send_packet(TIME_SYNC_MASTER, Ethernet::BROADCAST, message_counter);
         message_counter++;
         if (message_counter >= message_end) break;

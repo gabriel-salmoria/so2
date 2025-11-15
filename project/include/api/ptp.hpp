@@ -92,8 +92,7 @@ private:
     NIC* _raw_socket_nic;
     std::thread periodic_sync_thread;
 
-    static constexpr size_t HISTORY_SIZE = 10;
-    std::array<long long, HISTORY_SIZE> history{};
+    std::array<long long, Traits<PTP>::HISTORY_SIZE> history{};
     size_t history_idx = 0;
     size_t history_count = 0;
 
