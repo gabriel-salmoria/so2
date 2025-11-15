@@ -13,7 +13,6 @@ public:
     void initialize() override;
     void process() override;
     void shutdown() override;
-    void handleMessage(const MessagePacket& msg) override;
     void data_processing_loop();
 private:
     std::thread _data_processing_thread;

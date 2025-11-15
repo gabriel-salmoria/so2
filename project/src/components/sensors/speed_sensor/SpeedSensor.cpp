@@ -37,10 +37,6 @@ void SpeedSensor::process() {
 }
 
 
-void SpeedSensor::handleMessage(const MessagePacket& msg) {
-    // Sensores geralmente não processam mensagens recebidas
-}
-
 
 float SpeedSensor::read() {
     std::random_device rd;

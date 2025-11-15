@@ -1,14 +1,17 @@
 #include "Accelerator.hpp"
 #include "components/actuator.hpp"
-#include "api/rt_csvp.hpp"
-#include "helpers/packets.hpp"
-#include "helpers/traits.hpp"
 
 #include <iostream>
 #include <chrono>
 
 Accelerator::Accelerator(Communicator<RT_CSVP>* comm)
-    : Actuator<RT_CSVP>(comm, 0.0f, 100.0f), _running(false) {} // Limites de 0 a 100%
+    : Actuator<RT_CSVP>(comm, 0.0f, 100.0f), _running(false) {
+    
+    _subscriber = std::make_unique<DataEndpoint<float>>(
+        _communicator,
+        ACCELERATION_INFO
+    );
+}
 
 Accelerator::~Accelerator() {
     if (_running) shutdown();
@@ -16,16 +19,23 @@ Accelerator::~Accelerator() {
 
 void Accelerator::initialize() {
     _running = true;
-    this->_communicator->subscribe(COMMAND_SUBSCRIBE, ACCELERATION_INFO);
+
+    _subscriber->start(DataEndpointRole::Consumer);
 
     _process_thread = std::thread(&Accelerator::process, this);
-    _receiver_thread = std::thread(&Accelerator::handleMessage, this, MessagePacket()); // Inicia a thread de recebimento
+    
+    _data_processing_thread = std::thread(&Accelerator::data_processing_loop, this);
 }
 
 void Accelerator::shutdown() {
     _running = false;
+    
+    if (_subscriber) {
+        _subscriber->stop();
+    }
+
     if (_process_thread.joinable()) _process_thread.join();
-    if (_receiver_thread.joinable()) _receiver_thread.join();
+    if (_data_processing_thread.joinable()) _data_processing_thread.join();
 }
 
 void Accelerator::process() {
@@ -40,21 +50,18 @@ void Accelerator::process() {
     }
 }
 
-void Accelerator::handleMessage(const MessagePacket& msg) {
+
+void Accelerator::data_processing_loop() {
     while(_running) {
 
-        MessagePacket my_msg;
-        MessagePacket* packet = &my_msg;
-        // If no message was returned, skip to next iteration.
-        if (!this->_communicator->receive(&my_msg)){
-            continue;
-        };
+        ReceivedData<float> data = _subscriber->get_data();
 
-        long long timestamp = now_us();
+        if (!_running) break;
 
-        std::cout << "[" << _port << "] Acelerador: Novo alvo recebido: " << packet->data.f << "%"
-        << " Timestamp: " << timestamp << std::endl;
 
-        this->target_state = packet->data.f;
+        std::cout << "[" << _port << "] Acelerador: Novo alvo recebido: " << data.value << "%"
+        << " Timestamp: " << data.timestamp_us << std::endl;
+
+        setTarget(data.value);
     }
 }

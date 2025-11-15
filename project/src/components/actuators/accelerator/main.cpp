@@ -9,10 +9,8 @@ int main() {
         Communicator<RT_CSVP> comm;
 
         Accelerator accelerator(&comm);
-        // [TEMP] NEEDS TO SUBSCRIBE TO SPEED_INFO
         accelerator.start();
 
-        // Keeps the main process alive indefinitely
         std::promise<void>().get_future().wait();
 
     } catch (const std::exception& e) {

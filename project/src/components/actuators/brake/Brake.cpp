@@ -53,9 +53,6 @@ void Brake::process() {
     }
 }
 
-void Brake::handleMessage(const MessagePacket& msg_placeholder) {
-    // não é mais utilizada pois o DataEndpoint gerencia as mensagens
-}
 
 /**
  * @brief Thread principal que processa os dados recebidos.

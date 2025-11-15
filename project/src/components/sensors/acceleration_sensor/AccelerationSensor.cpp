@@ -1,12 +1,17 @@
 #include "AccelerationSensor.hpp"
-#include "helpers/packets.hpp"
 
 #include <iostream>
 #include <chrono>
 #include <random>
 
 AccelerationSensor::AccelerationSensor(Communicator<RT_CSVP>* comm)
-    : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {} // Taxa de amostragem de 1 Hz
+    : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {
+    
+    _publisher = std::make_unique<DataEndpoint<float>>(
+        _communicator,
+        ACCELERATION_INFO
+    );
+}
 
 AccelerationSensor::~AccelerationSensor() {
     if (_running) shutdown();
@@ -15,49 +20,41 @@ AccelerationSensor::~AccelerationSensor() {
 void AccelerationSensor::initialize() {
     _running = true;
     calibrate();
+    
+    // Inicia o DataEndpoint em modo Produtor
+    _publisher->start(DataEndpointRole::Producer);
+    
     _process_thread = std::thread(&AccelerationSensor::process, this);
 }
 
 void AccelerationSensor::shutdown() {
     _running = false;
+
+    // Sinaliza para o publisher parar
+    if (_publisher) {
+        _publisher->stop();
+    }
+    
     if (_process_thread.joinable()) _process_thread.join();
 }
 
 void AccelerationSensor::process() {
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    
     while (_running) {
         float new_Acceleration = read();
+        
         long long timestamp = now_us();
-
         std::cout << "[" << _port << "] AccelerationSensor leu: " << new_Acceleration << " km/h."
         " Timestamp: " << timestamp << std::endl;
 
+        _publisher->publish_direct(new_Acceleration, false);
 
-        MessagePacket packet;
-        for (int i = 0; i < 6; i++) {
-            packet.sender_mac[i] = 0;
-            packet.receiver_mac[i] = 0;
-        }
-
-        packet.sender_port = _port;
-        packet.receiver_port = 0;
-
-        packet.data_type = ACCELERATION_INFO;
-        packet.data.f = new_Acceleration;
-
-
-
-        _communicator->send(&packet, sizeof(packet));
-
-        // Dorme pelo intervalo definido pelo sampling_rate
         long sleep_duration_ms = static_cast<long>(500.0);
         std::this_thread::sleep_for(std::chrono::milliseconds(sleep_duration_ms));
     }
 }
 
-void AccelerationSensor::handleMessage(const MessagePacket& msg) {
-    // Sensores geralmente não processam mensagens recebidas
-}
 
 float AccelerationSensor::read() {
     std::random_device rd;
