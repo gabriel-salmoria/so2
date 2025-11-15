@@ -43,14 +43,11 @@ RawSocketEngine::RawSocketEngine(std::atomic<int>* group_id_state)
     }
 
     sem_init(&_sem_packet_received, 0, 0);          // Inicializa o semáforo com 0
-
-    /*
     _instance_for_handler = this;                   // Aponta a variável estática para esta instância
     signal(SIGIO, packet_arrival_handler);          // Registra o handler para o sinal SIGIO
     fcntl(_socket_fd, F_SETOWN, getpid());          // Define este processo como o "dono" do socket para receber o sinal
     int flags = fcntl(_socket_fd, F_GETFL);
     fcntl(_socket_fd, F_SETFL, flags | O_ASYNC); // Habilita o modo I/O assíncrono no socket
-    */
 
     // 2. Obtém o índice da interface de rede "eth0"
     _interface_index = if_nametoindex("eth0");
@@ -98,17 +95,16 @@ RawSocketEngine::~RawSocketEngine() {
 // O método receive agora espera pelo sinal em vez de bloquear no recvfrom
 int RawSocketEngine::receive(MessagePacket* packet) {
 
-
     unsigned int max_size = sizeof(MessagePacket);
     int bytes_read = 0;
-
+    sem_wait(&_sem_packet_received);
     // Loop para garantir que lemos um pacote que não foi enviado por nós mesmos.
     // Como o socket agora é assíncrono, a chamada recvfrom retorna imediatamente.
     while (true) {
         bytes_read = recvfrom(_socket_fd, packet, max_size, 0, NULL, NULL);
 
         if (bytes_read <= 0){
-            continue;
+            return -1;
         }
         
         // FILTRO DE GRUPO
