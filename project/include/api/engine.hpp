@@ -19,5 +19,7 @@ public:
 
     virtual MessagePacket* alloc(Address dst, Protocol_Number prot, unsigned int size) = 0;
     virtual void free(MessagePacket* buf) = 0;
+    virtual void block_peer(uint8_t peer_id) {}
+
 
 };

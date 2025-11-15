@@ -98,3 +98,7 @@ Ethernet::Address NIC::address() const {
 
     return Ethernet::Address();
 }
+
+void::NIC::block_peer(uint8_t peer_id) {
+    _engine->block_peer(peer_id);
+}

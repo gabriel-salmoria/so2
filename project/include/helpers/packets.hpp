@@ -6,21 +6,23 @@
 #include <chrono>
 //
 // --- Type Definitions ---
-inline constexpr DataType ACCELERATION_INFO        = 1;
-inline constexpr DataType SPEED_INFO               = 2;
-inline constexpr DataType RTT_INFO                 = 3;
-inline constexpr DataType ACCELERATION_INTEREST    = 4;
-inline constexpr DataType SPEED_INTEREST           = 5;
+inline constexpr DataType ACCELERATION_INFO         = 1;
+inline constexpr DataType SPEED_INFO                = 2;
+inline constexpr DataType RTT_INFO                  = 3;
+inline constexpr DataType ACCELERATION_INTEREST     = 4;
+inline constexpr DataType SPEED_INTEREST            = 5;
 
-inline constexpr DataType TIME_SYNC_REQUEST        = 10;
-inline constexpr DataType TIME_SYNC_MASTER         = 11;
-inline constexpr DataType TIME_SYNC_DELAY_REQ      = 12;
-inline constexpr DataType TIME_SYNC_DELAY_RESP     = 13;
+inline constexpr DataType TIME_SYNC_REQUEST         = 10;
+inline constexpr DataType TIME_SYNC_MASTER          = 11;
+inline constexpr DataType TIME_SYNC_DELAY_REQ       = 12;
+inline constexpr DataType TIME_SYNC_DELAY_RESP      = 13;
 
 // DataTypes para o Group Membership Protocol (GMP)
-inline constexpr DataType GROUP_JOIN_REQUEST       = 20;
-inline constexpr DataType GROUP_JOIN_ACK           = 21;
-inline constexpr DataType GROUP_LEAVE_NOTICE       = 22;
+inline constexpr DataType GROUP_JOIN_REQUEST        = 20;
+inline constexpr DataType GROUP_JOIN_ACK            = 21;
+inline constexpr DataType GROUP_LEAVE_NOTICE        = 22;
+inline constexpr DataType GROUP_MEMBER_LEAVE_NOTICE = 23; 
+inline constexpr DataType GROUP_MEMBER_HEARTBEAT    = 24;
 
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;
@@ -49,6 +51,7 @@ struct MessagePacket {
     Data data;
 
     long long timestamp;
+    uint32_t mac; // MAC (Message Authentication Code) for data integrity
 } __attribute__((packed));
 
 

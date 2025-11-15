@@ -6,13 +6,16 @@
 // #include <vector> // Removido
 // #include <set>    // Removido
 #include <string> // Para o histórico
-
+#include <random>
 #include "helpers/traits.hpp"
 #include "helpers/ethernet.hpp"
 #include "api/protocol.hpp"
 #include "api/nic.hpp"
 #include "helpers/packets.hpp"
 #include "api/ptp.hpp" // Para podermos controlar o PTP
+
+
+
 
 // GMP é um protocolo que roda *apenas* na NIC de
 // raw socket, assim como o PTP.
@@ -63,10 +66,29 @@ private:
     std::string mac_to_vm_id_str(const Ethernet::Address& mac);
     std::string mac_to_vm_id_str(const uint8_t* mac_bytes);
 
+    
+    /**
+     * @brief Calcula o MAC (XOR) para um pacote.
+     * Autentica data.i e timestamp.
+     */
+    uint32_t generate_mac(MessagePacket* packet, uint32_t group_key);
+
+    /**
+     * @brief Lógica centralizada para lidar com a saída de um membro.
+     * Remove o membro e notifica os pares.
+     */
+    void notify_departure(const Ethernet::Address& departed_mac);
+
+    /**
+     * @brief Gera uma nova chave de 32 bits (XOR).
+     */
+    uint32_t generate_new_key();
+
 private:
     NIC* _raw_socket_nic;
     std::thread _management_thread;
     bool _running;
+    std::mt19937 _random_gen;
 
     // --- Estado do Grupo ---
     Ethernet::Address _my_mac;
@@ -82,4 +104,12 @@ private:
 
     // Mapa de IDs de grupo -> Endereços MAC dos líderes
     std::map<int, Ethernet::Address> _leader_macs;
+
+    uint32_t _group_key; // apenas para o lider
+    uint32_t _my_group_key; // para membros
+    std::map<Ethernet::Address, long long> _member_heartbeats; // apenas para o LÍDER: mapeia MAC do membro -> timestamp do último contato
+
+    static const long long MEMBER_TIMEOUT_US = 30'000'000; // 30 segundos
+    static const long long HEARTBEAT_CHECK_INTERVAL_US = 5'000'000; // 5 segundos
+    static const long long HEARTBEAT_SEND_INTERVAL_US = 10'000'000; // 10 segundos
 };

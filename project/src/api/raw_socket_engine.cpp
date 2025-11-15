@@ -184,7 +184,18 @@ int RawSocketEngine::send(MessagePacket* packet) {
     // ETIQUETA DE GRUPO
     // Etiqueta todo pacote de saída com o ID do grupo atual da VM.
     packet->group_id = _group_id_state->load();
-    
+      // --- LÓGICA DE FILTRO  ---
+    {
+        std::lock_guard<std::mutex> lock(_blocked_peers_mutex);
+        // Obtém o ID do destinatário (último byte do MAC)
+        uint8_t dest_id = packet->receiver_mac[5];
+
+        // Se o ID estiver na lista de bloqueio, descarta o pacote
+        if (_blocked_peer_ids.count(dest_id) > 0) {
+            // std::cout << "[RawSocketEngine] Envio descartado para ID bloqueado: " << (int)dest_id << std::endl;
+            return sizeof(MessagePacket); // Retorna sucesso, mas não envia nada
+        }
+    }  
     struct sockaddr_ll dest_address;
 
     dest_address.sll_ifindex = _interface_index;
@@ -241,4 +252,10 @@ Engine::Address RawSocketEngine::get_self_mac_address() {
 
     fclose(f);
     return self_address;
+}
+
+void RawSocketEngine::block_peer(uint8_t peer_id) {
+    std::lock_guard<std::mutex> lock(_blocked_peers_mutex);
+    _blocked_peer_ids.insert(peer_id);
+    std::cout << "[RawSocketEngine] Bloqueando envios para o par ID: " << (int)peer_id << std::endl;
 }
