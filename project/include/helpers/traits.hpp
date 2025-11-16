@@ -25,6 +25,8 @@ inline constexpr DataType TIME_SYNC_DELAY_RESP     = 13;
 inline constexpr DataType GROUP_JOIN_REQUEST       = 20;
 inline constexpr DataType GROUP_JOIN_ACK           = 21;
 inline constexpr DataType GROUP_LEAVE_NOTICE       = 22;
+inline constexpr DataType GROUP_MEMBER_LEAVE_NOTICE = 23; 
+inline constexpr DataType GROUP_MEMBER_HEARTBEAT    = 24;
 
 const long long PERIOD_VMS_US = 90'000;
 const long long PERIOD_SHM_US = 9'000;
