@@ -70,7 +70,7 @@ struct Traits<PTP> {
     static const long long MAX_NO_SYNC_TIME_US = 2'000'000;
     static const long long SYNC_CHECK_INTERVAL_US = 1'000'000;
     static constexpr size_t HISTORY_SIZE = 10; 
-    static const long long MASTER_SYNC_PERIOD_US = 200'000;
+    static const long long MASTER_SYNC_PERIOD_US = 344'000;
 };
 
 // Specialization for Communicator

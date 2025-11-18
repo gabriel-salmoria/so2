@@ -286,7 +286,7 @@ void PTP::update_clock() {
     long long offset_us = ((t2 - t1) - (t4 - t3)) / 2;
     long long delay_us  = ((t2 - t1) + (t4 - t3)) / 2;
 
-    const long long MAX_REASONABLE_DELAY_US = 50000;
+    const long long MAX_REASONABLE_DELAY_US = 10000;
 
     if (delay_us < 0 || delay_us > MAX_REASONABLE_DELAY_US) {
         std::cerr << "[SPTP Escravo] Amostra " << idx
