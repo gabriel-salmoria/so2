@@ -31,11 +31,17 @@ void SpeedSensor::shutdown() {
     if (_process_thread.joinable()) _process_thread.join();
 }
 
-// NOT BEING USED ANYMORE.
+
 void SpeedSensor::process() {
+    while (_running) {
+        float current_value = read();
 
+        _publisher->publish(current_value);
+
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
 }
-
 
 
 float SpeedSensor::read() {
