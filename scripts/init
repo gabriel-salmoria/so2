@@ -39,10 +39,9 @@ echo "[BOOT] ip interface is up"
 #           running components
 # ========================================
 
-# Move or symlink loader
-mv /src/lib/* /lib/
-
-
+# detect architecture and copy runtime libs
+mkdir -p /lib /lib64
+export LD_LIBRARY_PATH=/lib:/lib64
 
 # Directory where component binaries are stored inside the VM
 COMPONENTS_DIR=src/target/components

@@ -3,6 +3,9 @@
 #include "api/rt_csvp.hpp"
 #include <thread>
 
+#include "api/data_endpoint.hpp" // Para o DataEndpoint
+#include <memory>               // Para std::unique_ptr
+
 
 class AccelerationSensor : public Sensor<RT_CSVP> {
 public:
@@ -12,7 +15,6 @@ public:
     void initialize() override;
     void process() override;
     void shutdown() override;
-    void handleMessage(const Message& msg) override;
 
     float read() override;
     bool calibrate() override;
@@ -20,4 +22,6 @@ public:
 private:
     std::thread _process_thread;
     bool _running;
+
+    std::unique_ptr<DataEndpoint<float>> _publisher;
 };

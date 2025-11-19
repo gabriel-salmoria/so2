@@ -53,9 +53,6 @@ void Brake::process() {
     }
 }
 
-void Brake::handleMessage(const Message& msg_placeholder) {
-    // não é mais utilizada pois o DataEndpoint gerencia as mensagens
-}
 
 /**
  * @brief Thread principal que processa os dados recebidos.
@@ -63,7 +60,7 @@ void Brake::handleMessage(const Message& msg_placeholder) {
  */
 void Brake::data_processing_loop() {
     while(_running) {
-        
+
         // Bloqueia aqui até que o DataEndpoint receba um novo dado
         ReceivedData<float> data = _subscriber->get_data();
 
@@ -77,10 +74,10 @@ void Brake::data_processing_loop() {
 
         analyze_packet_timing(data.sender_mac, data.timestamp_us, period);
 
-        if (data.value > 99) { 
+        if (data.value > 99) {
             std::cout << "[" << (int)_port << "] Brake: Novo alvo recebido: " << data.value << "% Timestamp: " << data.timestamp_us << "\n";
         }
-        
+
         setTarget(data.value);
     }
 }

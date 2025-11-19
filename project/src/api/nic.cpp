@@ -1,11 +1,8 @@
 #include "api/nic.hpp"
 #include <iostream>
-#include "helpers/shm_buffer.hpp"
-#include "helpers/ethernet_buffer.hpp"
 #include "api/shared_memory_engine.hpp"
 #include "api/raw_socket_engine.hpp"
 #include "helpers/packets.hpp"
-#include "helpers/timing_buffer.hpp"
 
 const Ethernet::Address group_leader_mac = {{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
 
@@ -40,31 +37,26 @@ NIC::~NIC() {
 
 void NIC::receive_thread_loop() {
     std::cout << "NIC: Thread de recebimento iniciada." << std::endl;
+    int msg_size = sizeof(MessagePacket);
+
     while (_running) {
-        // 1. Pega um buffer para o recebimento (buffer pode ser de qualquer tipo)
-        Buffer buf = _engine->alloc(Address(), 0, 1500);
-        // Caso não tenha buffer vazio, ela espera e tenta de novo
+        MessagePacket* buf = _engine->alloc(Address(), 0, msg_size);
+
         if (!buf) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10)); // Pool vazio, aguarda um pouco
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
             continue;
         }
 
-        // 2. Bloqueia e espera por um pacote da engine.
         int bytes_read = _engine->receive(buf);
-
         if (bytes_read > 0) {
-            // 3. Inspeciona o frame para descobrir o número do protocolo
-            Protocol_Number proto = buf->get_ether_type();
-
-            bool delivered = Observed::notify(proto, buf);
-
+            bool delivered = Observed::notify(buf->protocol, buf);
 
             if (!delivered) {
                 _engine->free(buf);
             }
         }
+
         else {
-            // Se o receive falhou ou deu timeout, apenas devolve o buffer para o pool.
             _engine->free(buf);
         }
     }
@@ -76,13 +68,11 @@ void NIC::receive_thread_loop() {
 // METODO NAO IMPLEMENTADO
 int NIC::send(Address dest, Protocol_Number prot, const void* data, unsigned int size) {
     return -1; // Placeholder
-    }
+}
 
 // Envio efetivo de pacote ethernet com buffer (Interface de Alta Performance)
-int NIC::send(Buffer buf) {
+int NIC::send(MessagePacket* buf) {
     if (!buf) return -1;
-
-    // A Engine sabe como extrair os dados necessários do AbstractBuffer para enviar.
     int bytes_sent = _engine->send(buf);
     return bytes_sent;
 }
@@ -90,31 +80,25 @@ int NIC::send(Buffer buf) {
 
 // --- Métodos de Gerenciamento de Buffer ---
 
-NIC::Buffer NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
+MessagePacket* NIC::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
    return _engine->alloc(dst, prot, payload_size);
 }
 
 // Recebe um buffer livre e adicione de volta a fila
-void NIC::free(Buffer buf) {
-    if (dynamic_cast<EthernetFrameBuffer*>(buf) && dynamic_cast<RawSocketEngine*>(_engine)) {
-        _engine->free(buf);
-    } else if (dynamic_cast<ShmBufferWrapper*>(buf) && dynamic_cast<SharedMemoryEngine*>(_engine)) {
-        _engine->free(buf);
-    }
+void NIC::free(MessagePacket* buf) {
+    _engine->free(buf);
 }
 
 Ethernet::Address NIC::address() const {
-    // Tenta fazer o cast do nosso ponteiro de Engine genérico
-    // para um ponteiro de RawSocketEngine.
     RawSocketEngine* raw_engine = dynamic_cast<RawSocketEngine*>(_engine);
 
     if (raw_engine) {
-        // Sucesso! A engine é um RawSocketEngine.
-        // Podemos chamar com segurança a função dele.
         return raw_engine->get_self_mac_address();
     }
 
-    // Se o cast falhar (ex: a engine é uma SharedMemoryEngine),
-    // retornamos um endereço MAC nulo (padrão).
     return Ethernet::Address();
+}
+
+void::NIC::block_peer(uint8_t peer_id) {
+    _engine->block_peer(peer_id);
 }

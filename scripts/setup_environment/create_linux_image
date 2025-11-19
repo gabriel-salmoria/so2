@@ -1,52 +1,47 @@
 #!/bin/bash
 set -e
 
-create_linux_image(){
+create_linux_image() {
 
     # check required commands
-    for cmd in riscv64-linux-gnu-gcc bc; do
-        if ! command -v $cmd &> /dev/null; then
+    for cmd in gcc bc curl tar make; do
+        if ! command -v "$cmd" &> /dev/null; then
             echo "Error: $cmd is not installed or not in PATH."
             return 1
         fi
     done
 
     if [ ! -d "kernel" ]; then
-        # get the image of linux (zipped)
         curl -LO https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.15.5.tar.xz
-
-        # unzip the mf
         tar -xvf linux-6.15.5.tar.xz
-
-        # remove the tar
         rm -f linux-6.15.5.tar.xz
-
-        # rename him
         mv linux-6.15.5 kernel
     fi
 
-    # get inside
     cd kernel
 
-    # reads and generates the default configuration for riscv
-    make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- defconfig
+    # default x86_64 config
+    make ARCH=x86_64 defconfig
 
     # --- Minimal kernel tweaks ---
-    # Enable preemptive RT scheduler
-    scripts/config --enable CONFIG_PREEMPT_RT
-    scripts/config --enable CONFIG_ADJTIMEX
-    scripts/config --enable CONFIG_HWTIME  # optional, hardware clock support
+    scripts/config --enable CONFIG_KVM
+    scripts/config --enable CONFIG_KVM_INTEL
+    scripts/config --enable CONFIG_KVM_AMD
+    scripts/config --enable CONFIG_VIRTIO
+    scripts/config --enable CONFIG_VIRTIO_PCI
+    scripts/config --enable CONFIG_VIRTIO_NET
+    scripts/config --enable CONFIG_VIRTIO_BLK
+    scripts/config --enable CONFIG_VIRTIO_CONSOLE
+    scripts/config --enable CONFIG_PREEMPT
+    scripts/config --enable CONFIG_PREEMPT_VOLUNTARY
 
-    yes "" | make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- olddefconfig
+    yes "" | make ARCH=x86_64 olddefconfig
 
-    # --- Compile the kernel ---
     echo "Will take long and use all CPU cores! Compiling the linux kernel..."
     sleep 3
-    make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- -j$(nproc)
+    make ARCH=x86_64 -j"$(nproc)"
 
-    # get back
     cd ..
 
-    # copies the image that we just created to the root dir
-    cp kernel/arch/riscv/boot/Image .
+    cp kernel/arch/x86/boot/bzImage .
 }

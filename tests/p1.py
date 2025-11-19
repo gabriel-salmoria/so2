@@ -5,13 +5,13 @@ import os
 re_remetente = re.compile(r"\[Remetente\].*Dados:\s*(\d+).*Timestamp:\s*(\d+)")
 re_receptor  = re.compile(r"\[Receptor\].*Dados:\s*(\d+)\s*\|\s*New:\s*0\s*Timestamp:\s*(\d+)")
 
-MAX_DIFF_US = 100_000  # 500ms em microsegundos
+MAX_DIFF_US = 1_000_000
 
 def calcular_rtt_arquivo(filepath):
     rtts = []
     pendentes = {}
 
-    with open(filepath, "r") as f:
+    with open(filepath, "r", errors='ignore') as f:
         for linha in f:
             if "[Remetente]" in linha:
                 m = re_remetente.search(linha)
@@ -44,8 +44,7 @@ if __name__ == "__main__":
     rtts_globais.sort(key=lambda x: x[1])
 
     for dados, ts_orig, ts_resp, rtt in rtts_globais:
-        print(f"[RTT] Value={dados}  RTT={rtt:.3f} us (Original @ {ts_orig/1e6:.6f}, Response @ {ts_resp/1e6:.6f})")
-
+        print(f"[RTT] Value={dados:>6}  RTT={rtt:.3f} us (Original @ {ts_orig/1e6:.6f}, Response @ {ts_resp/1e6:.6f})")
     if rtts_globais:
         valores_rtt = [rtt for _, _, _, rtt in rtts_globais]
         media = statistics.mean(valores_rtt)

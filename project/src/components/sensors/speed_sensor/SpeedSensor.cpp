@@ -7,11 +7,11 @@ SpeedSensor::SpeedSensor(Communicator<RT_CSVP>* comm)
     : Sensor<RT_CSVP>(comm, 0.1f), _running(false) {
 
         _publisher = std::make_unique<DataEndpoint<float>>(
-        _communicator, 
-        SPEED_INFO, 
-        SPEED_INTEREST 
+        _communicator,
+        SPEED_INFO,
+        SPEED_INTEREST
     );
-    } 
+    }
 
 SpeedSensor::~SpeedSensor() {
     if (_running) shutdown();
@@ -31,14 +31,16 @@ void SpeedSensor::shutdown() {
     if (_process_thread.joinable()) _process_thread.join();
 }
 
-// NOT BEING USED ANYMORE.
+
 void SpeedSensor::process() {
+    while (_running) {
+        float current_value = read();
 
-}
+        _publisher->publish(current_value);
 
 
-void SpeedSensor::handleMessage(const Message& msg) {
-    // Sensores geralmente não processam mensagens recebidas
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
 }
 
 

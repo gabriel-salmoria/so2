@@ -1,6 +1,5 @@
-
 #include "helpers/ethernet.hpp"
-#include "helpers/abstract_buffer.hpp"
+#include "helpers/packets.hpp"
 
 #pragma once
 
@@ -11,18 +10,16 @@ public:
 
     typedef Ethernet::Address Address;
     typedef Ethernet::Protocol Protocol_Number;
-    typedef AbstractBuffer* Buffer;
 
 
     virtual ~Engine() = default;
 
-    virtual int send(Buffer buf) = 0;
-    virtual int receive(Buffer buf) = 0;
+    virtual int send(MessagePacket* buf) = 0;
+    virtual int receive(MessagePacket* buf) = 0;
 
-    virtual Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) = 0;
-    virtual void free(Buffer buf) = 0;
+    virtual MessagePacket* alloc(Address dst, Protocol_Number prot, unsigned int size) = 0;
+    virtual void free(MessagePacket* buf) = 0;
+    virtual void block_peer(uint8_t peer_id) {}
+
 
 };
-
-
-

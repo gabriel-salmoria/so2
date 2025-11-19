@@ -4,7 +4,7 @@ import re
 LOGS_DIR = "../logs"
 
 def parse_stats(log_path):
-    with open(log_path, "r") as f:
+    with open(log_path, "r", errors='ignore') as f:
         content = f.read()
 
     # Get only the last statistics block

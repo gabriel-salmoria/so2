@@ -63,8 +63,8 @@ public:
 
     // --- Métodos da API ---
     int send(Address& from, Address& to, const void* data, unsigned int size) override;
-    int receive(Buffer buf, Address& from, void* data, unsigned int size) override;
-    void free(Buffer buf, Address to);
+    int receive(MessagePacket* buf, Address& from, void* data, unsigned int size) override;
+    void free(MessagePacket* buf, Address to);
 
 
     bool send_packet(DataType type, Ethernet::Address addr, int id);
@@ -75,17 +75,24 @@ public:
     void slave_sync();
     void master_sync();
 
-    bool process(Buffer buf);
+    void scramble_time();
+
+    bool process(MessagePacket* buf);
 
     void delay_req(MessagePacket* packet);
     void delay_resp(MessagePacket* packet);
+
+    /**
+     * @brief Permite que o GMP altere dinamicamente o mestre PTP.
+     * @param new_master_mac O MAC do novo mestre.
+     */
+    void setMaster(const Ethernet::Address& new_master_mac);
 
 private:
     NIC* _raw_socket_nic;
     std::thread periodic_sync_thread;
 
-    static constexpr size_t HISTORY_SIZE = 10;
-    std::array<long long, HISTORY_SIZE> history{};
+    std::array<long long, Traits<PTP>::HISTORY_SIZE> history{};
     size_t history_idx = 0;
     size_t history_count = 0;
 
@@ -95,8 +102,9 @@ private:
      * !! IMPORTANTE: Mude este valor para o MAC real do seu Mestre (ex: vm_0) !!
      */
     // const Ethernet::Address MASTER_MAC = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x00 };
-    const Ethernet::Address MASTER_MAC{{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
+    // const Ethernet::Address MASTER_MAC{{0x52, 0x54, 0x00, 0x12, 0x34, 0x00}};
     Ethernet::Address my_mac;
+    Ethernet::Address _current_master_mac; // Mestre PTP agora é dinâmico
 
     // --- Estado de Sincronização ---
 

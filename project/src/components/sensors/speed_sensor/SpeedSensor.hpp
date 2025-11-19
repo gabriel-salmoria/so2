@@ -13,7 +13,6 @@ public:
     void initialize() override;
     void process() override;
     void shutdown() override;
-    void handleMessage(const Message& msg) override;
 
     float read() override;
     bool calibrate() override;

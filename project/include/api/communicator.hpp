@@ -2,9 +2,10 @@
 
 #include <iostream>
 #include <memory>
+#include <atomic> // Para std::atomic
 
 #include "helpers/observer_interfaces.hpp"
-#include "helpers/message.hpp"
+#include "helpers/packets.hpp"
 #include "helpers/ethernet.hpp"
 #include "helpers/traits.hpp"
 
@@ -14,6 +15,7 @@
 #include "api/raw_socket_engine.hpp"
 #include "api/rt_csvp.hpp"
 #include "api/ptp.hpp"
+#include "api/gmp.hpp" // Inclui o GMP
 
 /**
  * @class Communicator
@@ -24,12 +26,11 @@
  * the entire lifecycle of the underlying communication stack (Engines, NICs, Protocol).
  */
 template <typename Channel>
-class Communicator : public Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>
+class Communicator : public Concurrent_Observer<typename Channel::MessagePacket*, typename Channel::Port>
 {
 public:
     // --- Type Definitions ---
-    using Observer = Concurrent_Observer<typename Channel::Buffer, typename Channel::Port>;
-    using Buffer = typename Channel::Buffer;
+    using Observer = Concurrent_Observer<typename Channel::MessagePacket*, typename Channel::Port>;
     using Address = typename Channel::Address;
     using Port = typename Channel::Port;
 
@@ -46,7 +47,7 @@ public:
     bool send(const void* data, unsigned int size);
 
     // Blocking call, message object needs to be instantiated before call
-    bool receive(Message* message);
+    bool receive(MessagePacket* message);
 
     bool subscribe(commandType com, DataType data);
 
@@ -57,7 +58,7 @@ public:
 
 private:
     // Actual receiving of packet -> callback function called by the Channel when a packet arrives for our port.
-    void update(Port port, Buffer buf) override;
+    void update(Port port, MessagePacket* buf);
 
 private:
      // --- Communication Stack Members ---
@@ -69,9 +70,11 @@ private:
     std::unique_ptr<NIC> _raw_socket_nic; // Only created for the Gateway
     std::unique_ptr<Channel> _channel;
     std::unique_ptr<PTP> _sptp_protocol;
+    std::unique_ptr<GMP> _gmp_protocol; // Protocolo GMP
 
     Port _port;        // The port this communicator is bound to
     Address _address;  // The full address this communicator is bound to
+    std::atomic<int> _current_group_id; // Estado de grupo centralizado
 };
 
 
@@ -80,6 +83,7 @@ private:
 template <typename Channel>
 Communicator<Channel>::Communicator(bool enable_network_interface)
 {
+    _current_group_id.store(0); // Inicializa com o grupo padrão
     // Initialize the shared memory and get my port
     _shm_engine = std::make_unique<SharedMemoryEngine>(enable_network_interface);
     _port = _shm_engine->getPort();
@@ -90,7 +94,9 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
 
     // Conditionally initialize the Raw Socket interface for inter-VM communication.
     if (enable_network_interface) {
-        _raw_socket_engine = std::make_unique<RawSocketEngine>();
+        // Passa o estado do grupo para a engine
+        _raw_socket_engine = std::make_unique<RawSocketEngine>(&_current_group_id);
+
         _raw_socket_nic = std::make_unique<NIC>(_raw_socket_engine.get());
         auto mac = Ethernet::Address(_raw_socket_engine->get_self_mac_address());
         _address = Address(mac, _port);
@@ -106,21 +112,22 @@ Communicator<Channel>::Communicator(bool enable_network_interface)
     _channel->attach(this, (Port)1);
 
     if (enable_network_interface && _raw_socket_nic) {
+        // PTP deve ser criado primeiro
         _sptp_protocol = std::make_unique<PTP>(_raw_socket_nic.get());
+
+        // GMP é criado, recebendo o estado e o ponteiro do PTP
+        _gmp_protocol = std::make_unique<GMP>(_raw_socket_nic.get(), &_current_group_id, _sptp_protocol.get());
     }
 }
 
 template <typename Channel>
-Communicator<Channel>::~Communicator()
-{
+Communicator<Channel>::~Communicator() {
     std::cout << "[Communicator] Destructor called for port " << static_cast<int>(_port) << std::endl;
-    // Detach from the channel before destruction.
+
     if (_channel) {
         _channel->detach(this, _port);
     }
-    // The std::unique_ptrs will automatically handle the deletion of the owned objects
-    // (_channel, _shm_nic, _raw_socket_nic, _shm_engine, _raw_socket_engine)
-    // in the correct reverse order of their creation. No manual 'delete' is needed.
+
 }
 
 template <typename Channel>
@@ -136,22 +143,22 @@ bool Communicator<Channel>::send(const void* data, unsigned int size) {
 
 
 template <typename Channel>
-bool Communicator<Channel>::receive(Message* message)
+bool Communicator<Channel>::receive(MessagePacket* message)
 {
-    Buffer buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
+    MessagePacket* buf = Observer::updated_for(Traits<Communicator<Channel>>::RECEIVE_TIMEOUT);
 
     if (!buf) {
         return false; // Timeout occurred.
     }
     typename Channel::Address from;
-    int payload_size = _channel->receive(buf, from, message->data(), message->capacity());
+    int payload_size = _channel->receive(buf, from, message, sizeof(MessagePacket));
 
     _channel->free(buf, from);
     return (payload_size > 1);
 }
 
 template <typename Channel>
-void Communicator<Channel>::update(Port port, Buffer buf)
+void Communicator<Channel>::update(Port port, MessagePacket* buf)
 {
     Observer::update(port, buf);
 }

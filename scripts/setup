@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 
+# load the global project config
+source project.config
+
+
+# import them
 source scripts/setup_environment/create_linux_image
 source scripts/setup_environment/create_busybox_config
 

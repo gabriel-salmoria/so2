@@ -1,5 +1,4 @@
 #include "api/shared_memory_engine.hpp"
-#include "helpers/shm_buffer.hpp"
 #include "helpers/packets.hpp"
 #include <stdexcept>
 #include <sys/shm.h>
@@ -32,10 +31,10 @@ bool file_exists(const char* path) {
 
 // O construtor é agora muito simples, pois o Component genérico já fez o trabalho pesado.
 SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), _my_port(0) {
-    
+
     // Arquivo que o Gateway usa para criar a chave (ftok)
     const char* ftok_file = "/tmp/shmfile";
-    
+
     // Arquivo que usaremos como BARREIRA DE INICIALIZAÇÃO
     const char* barrier_file = "/tmp/gateway_ready";
 
@@ -47,7 +46,7 @@ SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), 
     }
 
     // 1. Get the key for the shared memory segment.
-    key_t key = ftok(ftok_file, SHARED_MEMORY_KEY);
+    key_t key = ftok(ftok_file, Traits<SharedMemoryEngine>::SHARED_MEMORY_KEY);
     if (key == -1) {
         throw std::runtime_error("SharedMemoryEngine: ftok failed to create a key.");
     }
@@ -76,7 +75,7 @@ SharedMemoryEngine::SharedMemoryEngine(bool is_gateway) : _shm_layout(nullptr), 
 
     } else {
         // I am a regular component: I just need to get the existing memory.
-        
+
         // --- ESPERAR NA BARREIRA ---
         // Não continue até que o Gateway tenha criado o arquivo de sinalização.
         int attempts = 500; // Espera máxima de 5 segundos (500 * 10ms)
@@ -117,7 +116,7 @@ Port SharedMemoryEngine::getPort() const {
     return _my_port;
 }
 
-Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
+MessagePacket* SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsigned int payload_size) {
     // Esta função aloca um buffer do pool partilhado.
     // 'dst' e 'prot' são ignorados, pois o roteamento é feito pelo Gateway.
 
@@ -130,17 +129,29 @@ Engine::Buffer SharedMemoryEngine::alloc(Address dst, Protocol_Number prot, unsi
     // Preenche a porta de origem no buffer, para que o Gateway saiba quem enviou.
     data_buffer_ptr->port = _my_port;
     data_buffer_ptr->data_type = _type;
-    auto wrapper = new ShmBufferWrapper(data_buffer_ptr);
-    wrapper->set_payload_size(payload_size);
+
+    MessagePacket* packet = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload);
+
 
     // 3. Cria e retorna o wrapper que implementa a interface AbstractBuffer.
-    return wrapper;
+    return packet;
 }
 
-void SharedMemoryEngine::free(Buffer buf) {
-    if (!buf) return;
-    ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
-    DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
+DataBuffer* SharedMemoryEngine::packet_to_buffer(MessagePacket* packet) {
+    if (!packet) return nullptr;
+
+    // 1. Calcula o ponteiro para o DataBuffer a partir do payload do MessagePacket.
+    DataBuffer* data_buffer_ptr = reinterpret_cast<DataBuffer*>(
+        reinterpret_cast<uint8_t*>(packet) - offsetof(DataBuffer, payload)
+    );
+
+    return data_buffer_ptr;
+}
+
+void SharedMemoryEngine::free(MessagePacket* packet) {
+    if (!packet) return;
+
+    DataBuffer* data_buffer_ptr = packet_to_buffer(packet);
 
     if (data_buffer_ptr) { // Só faz algo se o buffer apontar para memória partilhada
         // Calcula o índice do buffer.
@@ -148,23 +159,19 @@ void SharedMemoryEngine::free(Buffer buf) {
         // Chama a função do layout que decrementa o ref_count e liberta se necessário.
         _shm_layout->releaseBuffer(buffer_index);
     }
-
-    // Apaga o objeto C++ do wrapper.
-    delete concrete_buf;
 }
 
-int SharedMemoryEngine::send(Buffer buf) {
-    if (!buf) return -1;
+int SharedMemoryEngine::send(MessagePacket* packet) {
+    if (!packet) return -1;
 
     // 1. Converte a interface de volta para o tipo concreto para aceder ao DataBuffer.
-    ShmBufferWrapper* concrete_buf = static_cast<ShmBufferWrapper*>(buf);
-    DataBuffer* data_buffer_ptr = concrete_buf->get_underlying_buffer();
+    DataBuffer* data_buffer_ptr = packet_to_buffer(packet);
 
     // 2. Calcula o índice do buffer a partir do seu ponteiro.
     BufferPos buffer_index = data_buffer_ptr - _shm_layout->buffer_pool;
 
     // possivelmente seja buffer_ptr+1 e dps header+1, algo assim.
-    MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload+sizeof(Header)+2);
+    MessagePacket* msg = reinterpret_cast<MessagePacket*>(data_buffer_ptr->payload);
 
     // send to gateway
     if (msg->receiver_mac[0] != 0 || msg->receiver_mac[1] != 0){
@@ -183,37 +190,22 @@ int SharedMemoryEngine::send(Buffer buf) {
     }
 
     // Retorna o tamanho do payload, mantendo a interface consistente.
-    return buf->get_payload_size();
+    return sizeof(MessagePacket);
 }
-int SharedMemoryEngine::receive(Buffer buf) {
-    if (!buf) {
+int SharedMemoryEngine::receive(MessagePacket* packet) {
+    if (!packet) {
         return -1;
     }
 
-    // 1. Converte o "envelope" que a NIC nos deu para o nosso tipo concreto.
-    ShmBufferWrapper* envelope_buf = static_cast<ShmBufferWrapper*>(buf);
-
-    // 2. Espera na nossa mailbox privada por uma notificação do Gateway.
-    // A função getMessage() já implementa a lógica de semáforos correta.
+    // takes its mailbox position and reads the buffer
     ConsumerMailbox& my_mailbox = _shm_layout->mailboxes[_my_port];
     BufferPos received_buffer_index = my_mailbox.getMessage();
-
-    // 3. Obtém o ponteiro para o DataBuffer real que o Gateway nos encaminhou.
     DataBuffer* received_data_ptr = &_shm_layout->buffer_pool[received_buffer_index];
 
-    // 4. "Preenche" o envelope, fazendo-o apontar para os dados reais.
-    // Isto é o coração do "no-copy" dentro da pilha de protocolos.
-    envelope_buf->init(received_data_ptr);
+    // copies the buffer to the NIC one.
+    memcpy(packet, received_data_ptr->payload, sizeof(MessagePacket));
 
-    // Para consistência, precisamos de saber o tamanho do payload.
-    // Vamos assumir que este tamanho está guardado no DataBuffer.
-    // Se não estiver, teríamos de o adicionar à struct DataBuffer.
-    // Por agora, vamos assumir que o payload ocupa o espaço todo.
-    unsigned int message_size = Traits<RT_CSVP>::MTU; // Provisório
-    envelope_buf->set_payload_size(message_size);
-
-    // 5. Retorna o tamanho da mensagem útil para a NIC.
-    return message_size;
+    return sizeof(MessagePacket);
 }
 
 bool SharedMemoryEngine::subscribe(commandType com, DataType dataType){

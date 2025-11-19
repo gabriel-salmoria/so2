@@ -10,12 +10,14 @@ public:
     SharedMemoryEngine(bool is_gateway = false);
     ~SharedMemoryEngine() override;
 
-    int send(Buffer buf) override;
-    int receive(Buffer buf) override;
-    Buffer alloc(Address dst, Protocol_Number prot, unsigned int size) override;
-    void free(Buffer buf) override;
+    int send(MessagePacket* buf) override;
+    int receive(MessagePacket* buf) override;
+    MessagePacket* alloc(Address dst, Protocol_Number prot, unsigned int size) override;
+    void free(MessagePacket* buf) override;
 
     bool subscribe(commandType com, DataType dataType);
+
+    DataBuffer* packet_to_buffer(MessagePacket* packet);
 
     // getter so the component can know  its port
     Port getPort() const;
@@ -26,4 +28,3 @@ private:
     DataType _type;
     Port _my_port;
 };
-

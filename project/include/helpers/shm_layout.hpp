@@ -7,26 +7,7 @@
 #include <iostream>
 #include <unistd.h>
 
-#include "traits.hpp" // To access the MTU
-
-// --- Configurable Constants ---
-
-// The maximum number of components/processes that can exist in the system.
-// This defines the number of "mailboxes".
-constexpr int MAX_COMPONENTS = 32;
-
-// The total number of data buffers in the shared "warehouse".
-// This is the maximum number of "in-flight" messages in the system.
-constexpr int SHM_BUFFER_POOL_SIZE = 32000;
-
-// The capacity of each individual mailbox (how many notifications it can hold).
-constexpr int MAILBOX_CAPACITY = 64;
-
-// Static amount of data types that exist -> will progress to accord to smartdata
-constexpr int MAX_DATA_TYPES = 32;
-
-
-#define SHARED_MEMORY_KEY 0x1234
+#include "traits.hpp" 
 
 
 #define MESSAGE_TYPE_REGISTER           0
@@ -35,10 +16,8 @@ constexpr int MAX_DATA_TYPES = 32;
 #define MESSAGE_TYPE_UNSUBSCRIBE        3
 #define MESSAGE_TYPE_SEND               4
 
-using Port = uint8_t;
-using DataType = uint8_t;
+
 using BufferPos = uint32_t;
-using MessageType = uint8_t;
 
 // --- Shared Memory Structures ---
 
@@ -77,7 +56,7 @@ struct ConsumerMailbox {
     std::atomic<BufferPos> tail;
 
     // The queue itself, which contains the indices to the buffer_pool.
-    BufferPos buffer_indices[MAILBOX_CAPACITY];
+    BufferPos buffer_indices[Traits<SharedMemoryEngine>::MAILBOX_CAPACITY];
 
     ConsumerMailbox() : head(0), tail(0) {
         sem_init(&messages_available, 1, 0);
@@ -85,14 +64,14 @@ struct ConsumerMailbox {
 
     void sendMessage(BufferPos index) {
         this->buffer_indices[this->head] = index;
-        this->head = (this->head + 1) % MAILBOX_CAPACITY;
+        this->head = (this->head + 1) % Traits<SharedMemoryEngine>::MAILBOX_CAPACITY;
         sem_post(&this->messages_available);
     }
 
     BufferPos getMessage() {
         sem_wait(&this->messages_available);
         BufferPos index = this->buffer_indices[this->tail];
-        this->tail = (this->tail + 1) % MAILBOX_CAPACITY;
+        this->tail = (this->tail + 1) % Traits<SharedMemoryEngine>::MAILBOX_CAPACITY;
         return index;
     }
 };
@@ -103,7 +82,7 @@ struct RegistrationSpace {
     pthread_mutex_t registration_space_mutex;
 
     // Vector for holding all mapped components where index is PORT and content is PID
-    bool ports_map[MAX_COMPONENTS+1]; // The +1 is because of indexes starting in 1 (gateway)
+    bool ports_map[Traits<SharedMemoryEngine>::MAX_COMPONENTS+1]; // The +1 is because of indexes starting in 1 (gateway)
 
     RegistrationSpace() {
         pthread_mutexattr_t attr;
@@ -113,7 +92,7 @@ struct RegistrationSpace {
         pthread_mutexattr_destroy(&attr);
 
         ports_map[0] = true; // Port 0 is invalid, so we mark it as taken.
-        for (int i = 1; i < MAX_COMPONENTS+1; i++){
+        for (int i = 1; i < Traits<SharedMemoryEngine>::MAX_COMPONENTS+1; i++){
             ports_map[i] = false;
         }
 
@@ -122,32 +101,32 @@ struct RegistrationSpace {
 
 struct SubscriptionSpace {
     // Vector for holding all current consumers of all datatypes
-    Port consumers[MAX_DATA_TYPES][MAX_COMPONENTS]; // The consumers mapping structure
+    Port consumers[Traits<SharedMemoryEngine>::MAX_DATA_TYPES][Traits<SharedMemoryEngine>::MAX_COMPONENTS]; // The consumers mapping structure
 
     // --- Readers-Writers Sync Primitives (per data type) ---
     // Mutex to protect the read_count and write_count for each data type
-    pthread_mutex_t reader_mutex[MAX_DATA_TYPES];
-    pthread_mutex_t writer_mutex[MAX_DATA_TYPES];
+    pthread_mutex_t reader_mutex[Traits<SharedMemoryEngine>::MAX_DATA_TYPES];
+    pthread_mutex_t writer_mutex[Traits<SharedMemoryEngine>::MAX_DATA_TYPES];
 
     // Semaphore that writers lock to prevent new readers from entering.
-    sem_t read_try[MAX_DATA_TYPES];
+    sem_t read_try[Traits<SharedMemoryEngine>::MAX_DATA_TYPES];
 
     // Semaphore that ensures exclusive access to the resource (the consumers array).
     // Locked by the first reader and by every writer.
-    sem_t resource_access[MAX_DATA_TYPES];
+    sem_t resource_access[Traits<SharedMemoryEngine>::MAX_DATA_TYPES];
 
     // Number of active readers for each data type
-    int read_count[MAX_DATA_TYPES];
+    int read_count[Traits<SharedMemoryEngine>::MAX_DATA_TYPES];
 
     // Number of waiting/active writers for each data type
-    int write_count[MAX_DATA_TYPES];
+    int write_count[Traits<SharedMemoryEngine>::MAX_DATA_TYPES];
 
     SubscriptionSpace() {
         pthread_mutexattr_t attr;
         pthread_mutexattr_init(&attr);
         pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
 
-        for (int i = 0; i < MAX_DATA_TYPES; i++) {
+        for (int i = 0; i < Traits<SharedMemoryEngine>::MAX_DATA_TYPES; i++) {
             // Initialize counters
             read_count[i] = 0;
             write_count[i] = 0;
@@ -174,7 +153,7 @@ struct SharedMemoryLayout {
     SubscriptionSpace subscription_space;
 
     // The buffer pool where the message data actually lives.
-    DataBuffer buffer_pool[SHM_BUFFER_POOL_SIZE];
+    DataBuffer buffer_pool[Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE];
 
     // Semaphore to count how many buffers are available in the pool.
     sem_t buffer_pool_slots;
@@ -187,10 +166,10 @@ struct SharedMemoryLayout {
     BufferPos free_list_head;
     BufferPos free_list_tail;
 
-    BufferPos free_list_indices[SHM_BUFFER_POOL_SIZE];
+    BufferPos free_list_indices[Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE];
 
     // An array of mailboxes, one for each potential component in the system.
-    ConsumerMailbox mailboxes[MAX_COMPONENTS];
+    ConsumerMailbox mailboxes[Traits<SharedMemoryEngine>::MAX_COMPONENTS];
 
     // initializer of the variables defined.
     void SetupMemory() {
@@ -198,17 +177,17 @@ struct SharedMemoryLayout {
 
         // Instantiates and clears all subscribers for startup
         this->subscription_space = SubscriptionSpace();
-        for (auto i = 0 ; i < MAX_DATA_TYPES ; i++){
-            for (auto j = 0 ; j < MAX_COMPONENTS ; j++){
+        for (auto i = 0 ; i < Traits<SharedMemoryEngine>::MAX_DATA_TYPES ; i++){
+            for (auto j = 0 ; j < Traits<SharedMemoryEngine>::MAX_COMPONENTS ; j++){
                 this->subscription_space.consumers[i][j] = 0;
             }
         }
 
-        for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
+        for (int i = 0; i < Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE; i++) {
             new (&this->buffer_pool[i]) DataBuffer();
         }
 
-        sem_init(&this->buffer_pool_slots, 1, SHM_BUFFER_POOL_SIZE);
+        sem_init(&this->buffer_pool_slots, 1, Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE);
 
         pthread_mutexattr_t attr;
         pthread_mutexattr_init(&attr);
@@ -220,11 +199,11 @@ struct SharedMemoryLayout {
         this->free_list_head = 0;
         this->free_list_tail = 0;
 
-        for (int i = 0; i < SHM_BUFFER_POOL_SIZE; i++) {
+        for (int i = 0; i < Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE; i++) {
             this->free_list_indices[i] = i;
         }
 
-        for (int i = 0; i < MAX_COMPONENTS; i++) {
+        for (int i = 0; i < Traits<SharedMemoryEngine>::MAX_COMPONENTS; i++) {
             new (&this->mailboxes[i]) ConsumerMailbox();
         }
     }
@@ -259,7 +238,7 @@ struct SharedMemoryLayout {
 
          // Case 2: A regular component is requesting a dynamic port.
          Port assigned_port = 2;
-         for (Port i = 2; i < MAX_COMPONENTS; i++) { // Start looking from port 2
+         for (Port i = 2; i < Traits<SharedMemoryEngine>::MAX_COMPONENTS; i++) { // Start looking from port 2
              if (this->registration_space.ports_map[i] == 0) {
                  this->registration_space.ports_map[i] = 1;
                  assigned_port = i;
@@ -306,7 +285,7 @@ struct SharedMemoryLayout {
         sem_wait(&subscription_space.resource_access[data_type]);
 
         // Actually subscribes, writing in the list for that data type
-        for (auto i = 1 ; i < MAX_COMPONENTS+1 ; i++){
+        for (auto i = 1 ; i < Traits<SharedMemoryEngine>::MAX_COMPONENTS+1 ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){
                 this->subscription_space.consumers[data_type][i] = component_port;
                 break;
@@ -336,7 +315,7 @@ struct SharedMemoryLayout {
      */
     void sendUnsubscribe(Port component_port, DataType data_type) {
         // [TEMP] Not currently checking to see if I am actually subscribed to that datatype -> maybe that'd be good
-        auto pos = MAX_COMPONENTS;
+        auto pos = Traits<SharedMemoryEngine>::MAX_COMPONENTS;
         Port last_port;
 
         // [CRITICAL REGION] announces its intention to write and blocks new readers (if first)
@@ -351,7 +330,7 @@ struct SharedMemoryLayout {
         sem_wait(&subscription_space.resource_access[data_type]);
 
         // Actually unsubscribes, writing in the list for that data type
-        for (auto i = 1 ; i < MAX_COMPONENTS ; i++){
+        for (auto i = 1 ; i < Traits<SharedMemoryEngine>::MAX_COMPONENTS ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0){
                 pos = i-1;
                 break;
@@ -383,7 +362,7 @@ struct SharedMemoryLayout {
 
         pthread_mutex_lock(&this->free_list_mutex);
         uint32_t index = this->free_list_indices[this->free_list_tail];
-        this->free_list_tail = (this->free_list_tail + 1) % SHM_BUFFER_POOL_SIZE;
+        this->free_list_tail = (this->free_list_tail + 1) % Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE;
         pthread_mutex_unlock(&this->free_list_mutex);
 
         return index;
@@ -405,7 +384,7 @@ struct SharedMemoryLayout {
         if (this->buffer_pool[pos].ref_count.fetch_sub(1) == 1) {
             pthread_mutex_lock(&this->free_list_mutex);
             this->free_list_indices[this->free_list_head] = pos;
-            this->free_list_head = (this->free_list_head + 1) % SHM_BUFFER_POOL_SIZE;
+            this->free_list_head = (this->free_list_head + 1) % Traits<SharedMemoryEngine>::SHM_BUFFER_POOL_SIZE;
 
             pthread_mutex_unlock(&this->free_list_mutex);
             sem_post(&this->buffer_pool_slots);
@@ -428,7 +407,7 @@ struct SharedMemoryLayout {
 
     void sendMessage(BufferPos buffer_index, DataType data_type) {
         auto total_interested = 0;
-        Port interested[MAX_COMPONENTS];
+        Port interested[Traits<SharedMemoryEngine>::MAX_COMPONENTS];
 
         // This structure makes sure I only read if there are no writers
         sem_wait(&subscription_space.read_try[data_type]);
@@ -442,7 +421,7 @@ struct SharedMemoryLayout {
         }
         pthread_mutex_unlock(&subscription_space.reader_mutex[data_type]);
 
-        for (auto i = 1 ; i < MAX_COMPONENTS ; i++){
+        for (auto i = 1 ; i < Traits<SharedMemoryEngine>::MAX_COMPONENTS ; i++){
             if (this->subscription_space.consumers[data_type][i] == 0) break;
             interested[total_interested] = this->subscription_space.consumers[data_type][i];
             total_interested++;

@@ -1,8 +1,5 @@
-// Salve como: project/src/api/raw_socket_engine.cpp
-
 #include <stdexcept>
 #include <iostream>
-#include <iomanip>
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
@@ -13,10 +10,10 @@
 #include <netinet/if_ether.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
-#include <chrono>
 
 #include "api/raw_socket_engine.hpp"
 #include "helpers/packets.hpp"
+
 
 // --- Inicialização do ponteiro estático ---
 RawSocketEngine* RawSocketEngine::_instance_for_handler = nullptr;
@@ -32,7 +29,12 @@ void RawSocketEngine::packet_arrival_handler(int signum) {
 }
 
 
-RawSocketEngine::RawSocketEngine() {
+RawSocketEngine::RawSocketEngine(std::atomic<int>* group_id_state)
+    : _group_id_state(group_id_state)
+{
+    if (!_group_id_state) {
+        throw std::invalid_argument("RawSocketEngine: group_id_state não pode ser nulo.");
+    }
     // 1. Inicia o socket raw
     _socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
     if (_socket_fd < 0) {
@@ -40,14 +42,12 @@ RawSocketEngine::RawSocketEngine() {
         throw std::runtime_error("Failed to initialize raw socket.");
     }
 
-    // --- Configuração para SIGIO (Propagação Imediata) ---
-    _instance_for_handler = this; // Aponta a variável estática para esta instância
-    sem_init(&_sem_packet_received, 0, 0); // Inicializa o semáforo com 0
-    signal(SIGIO, packet_arrival_handler); // Registra o handler para o sinal SIGIO
-    fcntl(_socket_fd, F_SETOWN, getpid()); // Define este processo como o "dono" do socket para receber o sinal
+    sem_init(&_sem_packet_received, 0, 0);          // Inicializa o semáforo com 0
+    _instance_for_handler = this;                   // Aponta a variável estática para esta instância
+    signal(SIGIO, packet_arrival_handler);          // Registra o handler para o sinal SIGIO
+    fcntl(_socket_fd, F_SETOWN, getpid());          // Define este processo como o "dono" do socket para receber o sinal
     int flags = fcntl(_socket_fd, F_GETFL);
     fcntl(_socket_fd, F_SETFL, flags | O_ASYNC); // Habilita o modo I/O assíncrono no socket
-    // --------------------------------------------------------
 
     // 2. Obtém o índice da interface de rede "eth0"
     _interface_index = if_nametoindex("eth0");
@@ -78,7 +78,7 @@ RawSocketEngine::RawSocketEngine() {
               << _mac_address.to_string() << std::endl;
 
     for (unsigned int i = 0; i < NUM_BUFFERS; i++){
-         new (&_buffer_pool[i]) EthernetFrameBuffer();
+         new (&_buffer_pool[i]) MessagePacket();
     }
 
     _pool_head = 0;
@@ -93,56 +93,53 @@ RawSocketEngine::~RawSocketEngine() {
 }
 
 // O método receive agora espera pelo sinal em vez de bloquear no recvfrom
-int RawSocketEngine::receive(Buffer buf) {
-    // A thread da NIC irá bloquear aqui, em vez de na chamada de sistema recvfrom.
-    // O bloqueio é liberado pelo nosso signal handler via sem_post.
-    sem_wait(&_sem_packet_received);
+int RawSocketEngine::receive(MessagePacket* packet) {
 
-    EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
-    void* frame_ptr = concrete_buf->get_frame_ptr();
-    unsigned int max_size = sizeof(Ethernet::Frame);
+    unsigned int max_size = sizeof(MessagePacket);
     int bytes_read = 0;
-
+    sem_wait(&_sem_packet_received);
     // Loop para garantir que lemos um pacote que não foi enviado por nós mesmos.
     // Como o socket agora é assíncrono, a chamada recvfrom retorna imediatamente.
     while (true) {
-        bytes_read = recvfrom(_socket_fd, frame_ptr, max_size, 0, NULL, NULL);
+        bytes_read = recvfrom(_socket_fd, packet, max_size, 0, NULL, NULL);
 
-        if ((int)bytes_read <= 0) {
-            // Se não havia nada para ler (ou ocorreu um erro), continuamos esperando pelo próximo sinal.
-            // Para simplificar, podemos apenas retornar e deixar a NIC chamar receive novamente.
+        if (bytes_read <= 0){
             return -1;
         }
+        
+        // FILTRO DE GRUPO
+        // A VM só "ouve" pacotes que estão etiquetados com o ID do seu grupo atual.
+        if (packet->group_id != _group_id_state->load()) {
+            continue; // Ignora o pacote
+        }
 
-        Ethernet::Frame* frame = static_cast<Ethernet::Frame*>(frame_ptr);
+        if (packet->protocol != Ethernet::PTP and packet->protocol != Ethernet::RT_CSVP and packet->protocol != Ethernet::GMP){
+            continue;
+        }
 
-        bool frame_sptp = (ntohs(frame->protocol) == Ethernet::PTP);
-        bool frame_rt_csvp = (ntohs(frame->protocol) == Ethernet::RT_CSVP);
+        bool for_me = true;
+        bool from_me = true;
+        for (int i = 0; i < 6; i++){
+            if (packet->receiver_mac[i] != 0xFF and packet->receiver_mac[i] != _mac_address.bytes[i]){
+                for_me = false;
+                break;
+            }
+            if (packet->sender_mac[i] != _mac_address.bytes[i]){
+                from_me = false;
+            }
+        }
 
-
-        // Se o pacote não for nosso, quebramos o loop para processá-lo.
-        if (frame->mac_source != _mac_address and (frame_sptp or frame_rt_csvp)) {
+        if (for_me and !from_me) {
             break;
         }
-        // Se for nosso, o loop continua e tentará ler o próximo pacote disponível.
-    }
 
-    if (bytes_read > 0) {
-        unsigned int header_size = sizeof(Ethernet::Header);
-        if (bytes_read > (int)header_size) {
-            concrete_buf->set_payload_size(bytes_read - header_size);
-        } else {
-            concrete_buf->set_payload_size(0);
-        }
-    } else if (bytes_read < 0) {
-        perror("[RawSocketEngine] Erro ao receber dados");
     }
 
     return bytes_read;
 }
 
 
-Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
+MessagePacket* RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Number prot, unsigned int size) {
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         // Verifica se há buffer disponivel (cabeca e cauda na mesma posicao)
@@ -151,28 +148,19 @@ Engine::Buffer RawSocketEngine::alloc(Engine::Address dst, Engine::Protocol_Numb
         }
 
         // Pega o buffer da posição da cauda.
-        EthernetFrameBuffer* buf = &_buffer_pool[_pool_tail];
+        MessagePacket* buf = &_buffer_pool[_pool_tail];
         // Avança a cauda, dando a volta no final do array.
         _pool_tail = (_pool_tail + 1) % NUM_BUFFERS;
         _pool_count.fetch_add(1);
-
-        // Preenche os cabeçalhos
-        buf->set_destination_mac(dst);
-        buf->set_source_mac(_mac_address);
-        buf->set_ether_type(htons(prot));
-        buf->set_payload_size(size);
 
         return buf;
     }
 }
 
-void RawSocketEngine::free(Engine::Buffer buf) {
-    if (!buf) {
+void RawSocketEngine::free(MessagePacket* packet) {
+    if (!packet) {
         return;
     }
-
-    EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
-
     {
         std::lock_guard<std::mutex> lock(_pool_mutex);
         unsigned int next_head = (_pool_head + 1) % NUM_BUFFERS;
@@ -180,40 +168,55 @@ void RawSocketEngine::free(Engine::Buffer buf) {
             return;
         }
 
-        // Coloca o buffer de volta na posição da cabeça.
-        _buffer_pool[_pool_head] = *concrete_buf;
         // Avança a cabeça, dando a volta no final do array.
         _pool_head = next_head;
         _pool_count.fetch_sub(1);
     }
 }
 
-int RawSocketEngine::send(Buffer buf) {
-    EthernetFrameBuffer* concrete_buf = static_cast<EthernetFrameBuffer*>(buf);
 
+int RawSocketEngine::send(MessagePacket* packet) {
+    
+    // ETIQUETA DE GRUPO
+    // Etiqueta todo pacote de saída com o ID do grupo atual da VM.
+    packet->group_id = _group_id_state->load();
+      // --- LÓGICA DE FILTRO  ---
+    {
+        std::lock_guard<std::mutex> lock(_blocked_peers_mutex);
+        // Obtém o ID do destinatário (último byte do MAC)
+        uint8_t dest_id = packet->receiver_mac[5];
 
+        // Se o ID estiver na lista de bloqueio, descarta o pacote
+        if (_blocked_peer_ids.count(dest_id) > 0) {
+            // std::cout << "[RawSocketEngine] Envio descartado para ID bloqueado: " << (int)dest_id << std::endl;
+            return sizeof(MessagePacket); // Retorna sucesso, mas não envia nada
+        }
+    }  
     struct sockaddr_ll dest_address;
-    memset(&dest_address, 0, sizeof(dest_address));
+
     dest_address.sll_ifindex = _interface_index;
+    dest_address.sll_protocol = htons(packet->protocol);
     dest_address.sll_halen = ETH_ALEN;
 
-    long long timestamp = now_us();
-    concrete_buf->set_timestamp(timestamp);
-
-    Ethernet::Address dest_mac = concrete_buf->get_destination_mac();
-
-    memcpy(&dest_address.sll_addr, dest_mac.bytes, ETH_ALEN);
+    memcpy(dest_address.sll_addr, packet->receiver_mac, ETH_ALEN);
 
 
-    int bytes_sent = sendto(_socket_fd, concrete_buf->get_frame_ptr(), concrete_buf->get_frame_size(), 0,
-                            (struct sockaddr*)&dest_address, sizeof(dest_address));
+    int bytes_sent = sendto(
+        _socket_fd,
+        packet,
+        sizeof(MessagePacket),
+        0,
+        (struct sockaddr*)&dest_address,
+        sizeof(dest_address)
+    );
 
     if (bytes_sent < 0) {
         perror("[RawSocketEngine] Erro ao enviar pacote");
         return -1;
-    } else {
-        return bytes_sent;
     }
+
+
+    return bytes_sent;
 }
 
 Engine::Address RawSocketEngine::get_self_mac_address() {
@@ -245,4 +248,10 @@ Engine::Address RawSocketEngine::get_self_mac_address() {
 
     fclose(f);
     return self_address;
+}
+
+void RawSocketEngine::block_peer(uint8_t peer_id) {
+    std::lock_guard<std::mutex> lock(_blocked_peers_mutex);
+    _blocked_peer_ids.insert(peer_id);
+    std::cout << "[RawSocketEngine] Bloqueando envios para o par ID: " << (int)peer_id << std::endl;
 }
